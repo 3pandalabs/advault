@@ -3,6 +3,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin, requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
+import { recordCommissionSafely } from "../lib/referrals/index.js";
+import { netRevenueMinor } from "../lib/referrals/policy.js";
+import { stripeEventFacts } from "../lib/referrals/stripeEvent.js";
 import { campaigns, subscriptionInvoices, subscriptions, users } from "../db/schema.js";
 import { env } from "../env.js";
 import {
@@ -509,6 +512,25 @@ export async function subscriptionRoutes(app: FastifyInstance) {
           // The month's ad budget landed in the wallet: like a top-up, undo a
           // card freeze and switch back on what the empty budget paused.
           if (result.budgetCreditedMinor > 0) void afterPlanBudgetCredit(invoice.userId);
+          // Referral program (lib/referrals): commission on the PLAN FEE only.
+          // The invoice's monthly ad budget passes through to Google, so it is
+          // gross but never revenue. Never throws.
+          if (!result.alreadyApplied && provider.name === "stripe") {
+            await recordCommissionSafely(
+              db,
+              {
+                customerUserId: invoice.userId,
+                app: "advault",
+                sourceKind: "invoice",
+                sourceId: invoice.id,
+                ...stripeEventFacts(event.raw),
+                currency: invoice.currencyCode,
+                grossMinor: invoiceChargeMinor(invoice),
+                revenueMinor: netRevenueMinor(invoiceChargeMinor(invoice), invoice.budgetMinor ?? 0),
+              },
+              (m) => req.log.info(m),
+            );
+          }
           return reply.code(200).send({ ok: true, ...result });
         }
 

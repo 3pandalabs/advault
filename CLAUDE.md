@@ -1456,6 +1456,37 @@ the dashboard card's "Change my offer" button + status line.
   one paid call per change),
   `lib/offerSwap/whatsapp.test.ts` (PGlite, Meta + STT stubbed).
 
+## Referral program (2026-11-28, migration 0052, `lib/referrals`) — DRAFT terms, owner review pending
+
+Home-grown instead of Tolt/Rewardful; one program for AdVault + SiteVault
+(shared accounts). Routes: `api/ROUTES.md` "Referral program".
+
+- **ONE config**: `api/src/lib/referrals/config.ts` (20% = `rateBps` 2000, 12
+  `months`, 30 `holdDays`, $25 minimum, $600 W-9 line, USD). Each commission
+  stores its own rate and payable date, so a change only affects new ones. The
+  public terms (`web/src/app/referral-terms`, DRAFT) state the same numbers:
+  change both together.
+- **Attribution**: `?ref=CODE` on either site sets the `3pl_ref` cookie (code
+  only, 60 days, `Domain=3pandalabs.com`, first click wins:
+  `web/src/lib/referral.ts`, checked by `node scripts/referral-check.mjs`;
+  SiteVault's Worker has the same rules). Sign-up sends `referralCode`;
+  `users.referred_by_user_id` is write-once (trigger). Self-referral: same
+  user, or same company email domain (free mail exempt). Clicks are daily
+  totals, no IP. Privacy page describes the cookie: it is the ONLY cookie.
+- **Commission = rate x OUR revenue, never ad budget.** Purchases (ad, website,
+  offer add-ons) = all revenue; plan invoices = `amount_minor` (the $20), never
+  `budget_minor`; top-ups = nothing. Hooked into the three Stripe handlers
+  after a FIRST successful mark-paid, never throwing (`recordCommissionSafely`).
+  SiteVault forwards its paid events (`/internal/sitevault/referral-payments`).
+  Refunds/disputes: handled in `routes/stripeWebhook.ts` before app routing
+  (needs `charge.refunded` + `charge.dispute.*` on the Stripe endpoint).
+- **Payout is manual**: admin site "Referrals" tab (3pandalabs/admin) lists
+  payable per partner per month, CSV, "Mark paid". PayPal/Wise email only;
+  never bank numbers or tax IDs in the app (W-9 by email above $600/yr).
+- Android: the Refer page shows in the app (no payment on it); commissions only
+  come from website payments.
+- Tests: `lib/referrals/policy.test.ts`, `routes/referrals.test.ts` (PGlite).
+
 ## Not used here
 
 No Temporal (the DB job queue covers the only async work), no mobile app, no

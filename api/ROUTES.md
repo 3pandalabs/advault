@@ -136,6 +136,42 @@ site create and the builder draft; the builder draft also re-fetches phone / tow
 it. The renderer adds "★ 4.8 on Google (120 reviews)" to the template end card only when
 `show_google_rating` and a FRESH lookup says 4.0+ with 5+ reviews.
 
+## Referral program (2026-11-28, migration 0052, `lib/referrals`, `routes/referrals.ts`)
+
+One program for AdVault + SiteVault (shared accounts). Rate, months, hold,
+minimum and W-9 line: ONE config, `lib/referrals/config.ts`.
+
+- `GET /referrals/program` PUBLIC → `{ ratePercent, months, holdDays, minPayoutMinor, cookieDays, currency }`.
+- `POST /referrals/click {code, app: advault|sitevault}` PUBLIC beacon, always 204; daily
+  totals in `referral_clicks`, no IP stored (in-memory rate limit, 60/h/IP).
+- `GET /referrals/me` (session) → code, `links.{advault,sitevault}`, clicks, signups,
+  payingCustomers, `pendingMinor` / `payableMinor` / `paidMinor`, payoutEmail, program.
+  Makes the partner row on first call.
+- `PUT /referrals/me/payout-email {payoutEmail}` (session): PayPal/Wise email, "" clears;
+  400 `invalid_payout_email`.
+- Attribution: `POST /auth/register` and `POST /internal/sitevault/accounts` take optional
+  `referralCode` (the `3pl_ref` cookie). Set once on `users.referred_by_user_id` /
+  `referred_at` (trigger refuses any later change). Ignored: unknown code, same user,
+  same non-free-mail domain, an older SiteVault account being moved over.
+- Commissions: the purchases, plan-invoice and creation-fee Stripe handlers record
+  `rate x OUR revenue` (plan invoice: fee only, never `budget_minor`; top-ups: never) for
+  the customer's first `months` from their first commissioned payment. Unique per Stripe
+  event id and per (source_kind, source_id). Skipped: not referred, non-USD, test mode,
+  admins / internal / marked test / test customers, deleted partner.
+  `pending` → `payable` after `holdDays` → `paid` (admin). `charge.refunded` /
+  `charge.dispute.*` on `/webhooks/stripe` (signature-checked) cut or reverse a
+  commission still inside its hold (refund: ad budget first, then revenue).
+- `POST /internal/sitevault/referral-payments` (bearer `SITEVAULT_INTERNAL_TOKEN`)
+  `{userId, stripeEventId, sourceId, amountMinor, currency, stripeRefs[], paidAt?, testMode?}`:
+  SiteVault's paid Stripe events; revenue = the amount.
+- Admin (admin session or `ADMIN_ANALYTICS_TOKEN`): `GET /admin/referrals/payouts?month=YYYY-MM`
+  → per partner `{partnerUserId, partnerEmail, code, payoutEmail, commissions, totalMinor,
+  meetsMinimum, paidThisYearMinor, needsW9}` for commissions payable before the month's end;
+  `GET /admin/referrals/payouts.csv?month=`; `POST /admin/referrals/mark-paid
+  {partnerUserId, month, payoutRef?}` (idempotent); `POST /admin/referrals/commissions/:id/reverse
+  {reason}` (409 `not_reversible` once paid).
+- Account deletion clears the partner's payout email; commission rows stay.
+
 ## Assets
 
 | Method | Path | Notes |

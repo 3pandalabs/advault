@@ -18,6 +18,7 @@ import { notifyNewUser } from "../lib/newUserAlert.js";
 import { sendWelcomeEmail } from "../lib/customerEmails/index.js";
 import { normalizePhone } from "../lib/phone/index.js";
 import { whatsAppStateFor } from "../lib/offers/index.js";
+import { attributeSignup } from "../lib/referrals/index.js";
 
 // Password reset (2026-11-18): email a single-use, 30-minute link, then set a
 // new password. Reuses lib/passwordReset — the same core the SiteVault-proxied
@@ -51,6 +52,9 @@ export async function authRoutes(app: FastifyInstance) {
           // The campaign whose ad brought them (0045, lib/siteVisits): the web
           // app remembers utm_campaign for 30 days. Unknown ids are ignored.
           adCampaignId: z.string().max(64).optional(),
+          // Referral program (0052, lib/referrals): the 3pl_ref cookie's
+          // partner code. Unknown codes and self-referrals are ignored.
+          referralCode: z.string().max(40).optional(),
           // Optional mobile for WhatsApp (0048): any format with a country
           // code, stored as E.164. The opt-in tick needs a phone.
           phone: z.string().max(40).optional(),
@@ -65,6 +69,7 @@ export async function authRoutes(app: FastifyInstance) {
         businessCategory?: string;
         termsVersion?: string;
         adCampaignId?: string;
+        referralCode?: string;
         phone?: string;
         whatsappOptIn?: boolean;
       };
@@ -95,6 +100,10 @@ export async function authRoutes(app: FastifyInstance) {
       // caller would get for any rejected registration.
       if (!user) return reply.code(409).send({ error: "registration_failed" });
       if (body.termsVersion === TERMS_VERSION) await recordTermsAcceptance(user.id, TERMS_VERSION, req);
+      // Set once, here, and never again (lib/referrals). A failure never blocks the sign-up.
+      if (body.referralCode) {
+        await attributeSignup(db, user.id, body.referralCode).catch((err) => req.log.warn({ err }, "referral attribution failed"));
+      }
       notifyNewUser(
         {
           app: "AdVault",

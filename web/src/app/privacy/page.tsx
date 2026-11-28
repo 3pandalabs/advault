@@ -14,7 +14,12 @@ import { LegalPage } from "@/components/legal/LegalPage";
 //   - the subprocessor table mirrors the configured providers in api/src/lib
 //   - the Resend row's service emails are api/src/lib/customerEmails (welcome, ad account
 //     ready, ad ready, low ad budget), sent only to the account's own email
-//   - "no cookies, no third-party trackers" is true only while web/src stays free of them
+//   - "one cookie, no third-party trackers" is true only while web/src sets no other
+//     cookie: the ONE cookie is the referral cookie 3pl_ref (web/src/lib/referral.ts,
+//     SiteVault sets the same one), only after a ?ref= link
+//   - "Referral program" is api migration 0052 / lib/referrals: users.referred_by_user_id,
+//     referral_partners (code + payout email), referral_clicks (totals only),
+//     referral_commissions; account deletion clears the payout email
 //   - "Visit counts" is web/src/lib/visitCount.ts + 3pandalabs/admin visits/ (totals only)
 //   - "Visits from an AdVault ad" is campaign_site_visits + users.signup_campaign_id
 //     (api migration 0045, lib/siteVisits, POST /track/visit): a per-campaign,
@@ -59,7 +64,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       effective="27 November 2026"
-      summary="We collect what we need to make your ad and run your campaign, and nothing else. We do not sell your data, we do not track you around the internet, and this site sets no cookies at all."
+      summary="We collect what we need to make your ad and run your campaign, and nothing else. We do not sell your data and we do not track you around the internet. The only cookie this site sets is a referral cookie, and only if you arrive through a partner's referral link."
     >
       <h2>Who we are</h2>
       <p>
@@ -206,6 +211,20 @@ export default function PrivacyPage() {
           an account in that time we note on your account which ad brought you.
         </li>
         <li>
+          <strong>Referral program</strong> — if you open a partner&rsquo;s referral link
+          (one with <code>?ref=</code>), your browser keeps that partner&rsquo;s code in a
+          cookie named <code>3pl_ref</code> for 60 days, shared by our sites on
+          3pandalabs.com (AdVault and SiteVault). It holds only the code, nothing about you.
+          If you create an account in that time we note on your account which partner
+          referred you and when; the partner sees only totals (clicks, sign-ups, paying
+          customers and what they earned), never your name or email. We count clicks on
+          each partner&rsquo;s link as daily totals, with no IP address. If you become a
+          partner yourself, we keep your code, your commissions and the PayPal or Wise
+          email you give us for payouts (deleting your account removes that email). We
+          never collect bank numbers or tax IDs here. See the{" "}
+          <Link href="/referral-terms">referral program terms</Link>.
+        </li>
+        <li>
           <strong>Visit counts, in total only</strong> — we count visits to this site
           ourselves: the day, the section of the site, the kind of place the visit came
           from (for example YouTube, LinkedIn, or a site that links to us), the country and
@@ -217,8 +236,8 @@ export default function PrivacyPage() {
       <h3>What we do not collect</h3>
       <ul>
         <li>
-          <strong>No cookies and no third-party trackers.</strong> This site sets no cookies, and
-          there is no Google Analytics, no advertising pixel and no third-party tracker
+          <strong>One cookie, and no third-party trackers.</strong> This site sets no cookies
+          except the referral cookie above (only after a referral link), and there is no Google Analytics, no advertising pixel and no third-party tracker
           anywhere on it. Your login is held in browser storage, not a tracking cookie.
         </li>
         <li>

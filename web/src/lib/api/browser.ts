@@ -665,10 +665,44 @@ export function register(input: {
   /** Optional mobile for WhatsApp, with country code (api migration 0048). */
   phone?: string;
   whatsappOptIn?: boolean;
+  /** The 3pl_ref cookie's partner code (lib/referral.ts, api migration 0052). */
+  referralCode?: string;
 }) {
   return api<{ accessToken: string; refreshToken: string }>("/auth/register", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+// Referral program (api routes/referrals.ts, migration 0052).
+export type ReferralProgram = {
+  ratePercent: number;
+  months: number;
+  holdDays: number;
+  minPayoutMinor: number;
+  cookieDays: number;
+  currency: string;
+};
+export type ReferralMe = {
+  code: string;
+  payoutEmail: string | null;
+  clicks: number;
+  signups: number;
+  payingCustomers: number;
+  pendingMinor: number;
+  payableMinor: number;
+  paidMinor: number;
+  currency: string;
+  links: { advault: string; sitevault: string };
+  program: ReferralProgram;
+};
+export function getReferralMe() {
+  return api<ReferralMe>("/referrals/me");
+}
+export function setReferralPayoutEmail(payoutEmail: string) {
+  return api<{ payoutEmail: string | null }>("/referrals/me/payout-email", {
+    method: "PUT",
+    body: JSON.stringify({ payoutEmail }),
   });
 }
 

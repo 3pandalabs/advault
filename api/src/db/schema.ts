@@ -104,6 +104,12 @@ export const users = pgTable(
     // utm_campaign=<id> in the last 30 days. FK (ON DELETE SET NULL) lives in
     // the migration, like test_owner_id (campaigns references users).
     signupCampaignId: uuid("signup_campaign_id"),
+    // Referral program (0052, lib/referrals): the partner whose ?ref= link
+    // brought this account, and when. Set ONCE at sign-up, never changed (a
+    // trigger in 0052 refuses any later change). FK (ON DELETE SET NULL) lives
+    // in the migration, like signup_campaign_id.
+    referredByUserId: uuid("referred_by_user_id"),
+    referredAt: timestamp("referred_at", { withTimezone: true }),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1665,5 +1671,69 @@ export const leads = pgTable(
     index("idx_leads_site_slug").on(t.siteSlug, t.createdAt),
     check("leads_kind_check", sql`${t.kind} in ('quote','callback','booking')`),
     check("leads_status_check", sql`${t.status} in ('new','requested','contacted','confirmed','declined','done')`),
+  ],
+);
+
+// Referral program (0052, lib/referrals). See the migration for what each holds.
+export const referralPartners = pgTable("referral_partners", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  code: text("code").notNull().unique(),
+  payoutEmail: text("payout_email"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const referralClicks = pgTable(
+  "referral_clicks",
+  {
+    partnerUserId: uuid("partner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    app: text("app").notNull(),
+    clicks: integer("clicks").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.partnerUserId, t.day, t.app] })],
+);
+
+export const referralCommissions = pgTable(
+  "referral_commissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerUserId: uuid("partner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    customerUserId: uuid("customer_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    app: text("app").notNull(),
+    sourceKind: text("source_kind").notNull(),
+    sourceId: text("source_id").notNull(),
+    stripeEventId: text("stripe_event_id").notNull(),
+    stripeRefs: text("stripe_refs").array().notNull().default(sql`'{}'::text[]`),
+    currencyCode: text("currency_code").notNull(),
+    grossMinor: integer("gross_minor").notNull(),
+    revenueMinor: integer("revenue_minor").notNull(),
+    rateBps: integer("rate_bps").notNull(),
+    originalAmountMinor: integer("original_amount_minor").notNull(),
+    amountMinor: integer("amount_minor").notNull(),
+    refundedRevenueMinor: integer("refunded_revenue_minor").notNull().default(0),
+    status: text("status").notNull().default("pending"),
+    customerPaidAt: timestamp("customer_paid_at", { withTimezone: true }).notNull(),
+    payableAt: timestamp("payable_at", { withTimezone: true }).notNull(),
+    payoutAt: timestamp("payout_at", { withTimezone: true }),
+    payoutRef: text("payout_ref"),
+    reversedAt: timestamp("reversed_at", { withTimezone: true }),
+    reversalReason: text("reversal_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("uq_referral_commissions_event").on(t.stripeEventId),
+    uniqueIndex("uq_referral_commissions_source").on(t.sourceKind, t.sourceId),
+    index("idx_referral_commissions_partner").on(t.partnerUserId, t.status),
+    check("referral_commissions_status_check", sql`${t.status} in ('pending','payable','paid','reversed')`),
   ],
 );

@@ -7,6 +7,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin, requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
+import { recordCommissionSafely } from "../lib/referrals/index.js";
+import { stripeEventFacts } from "../lib/referrals/stripeEvent.js";
 import { adAccounts, campaigns, payments, users } from "../db/schema.js";
 import { env } from "../env.js";
 import { invoiceShapeFor } from "../lib/billing/policy.js";
@@ -459,6 +461,25 @@ export async function billingRoutes(app: FastifyInstance) {
           return reply.code(200).send({ ok: true, duplicate: true });
         }
         throw err;
+      }
+
+      // Referral program (lib/referrals): a creation fee is our revenue; a
+      // top-up is ad budget that goes to Google and never earns commission.
+      if (payment.purpose === "creation_fee" && provider.name === "stripe") {
+        await recordCommissionSafely(
+          db,
+          {
+            customerUserId: payment.userId,
+            app: "advault",
+            sourceKind: "payment",
+            sourceId: payment.id,
+            ...stripeEventFacts(event.raw),
+            currency: payment.currencyCode,
+            grossMinor: payment.amountMinor,
+            revenueMinor: payment.amountMinor,
+          },
+          (m) => req.log.info(m),
+        );
       }
 
       // Money is back: undo any freeze on their Mercury card. Never throws.

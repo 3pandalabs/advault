@@ -59,6 +59,8 @@ const PUBLIC = new Set<string>([
   // The signed Confirm / Decline link in a booking email (token in the body).
   "POST /leads/link",
   "POST /leads/link/apply",
+  "GET /referrals/program",
+  "POST /referrals/click",
 ]);
 
 type Route = { method: HTTPMethods; url: string };
