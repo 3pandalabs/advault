@@ -14,9 +14,8 @@ import { applyEntry, DuplicateLedgerEntry, getBalance } from "../lib/wallet/inde
 import { resumeAllFundedCampaigns } from "../lib/billing/resume.js";
 import { notifyOps } from "../lib/ops/notify.js";
 import { notifyLowBudget } from "../lib/customerEmails/index.js";
-import { daysOfBudget, isLowBalance, lowBalanceEpisode } from "../lib/wallet/runway.js";
+import { campaignsToPauseForFunds, daysOfBudget, isLowBalance, lowBalanceEpisode } from "../lib/wallet/runway.js";
 import type { Currency } from "../lib/pricing/index.js";
-import { pauseForFunds } from "../lib/schedule/spread.js";
 
 // Reconciles Google's reported spend into the wallet, and pauses campaigns that
 // have run their balance out.
@@ -98,13 +97,6 @@ export async function runSpendSync(): Promise<{ synced: number; paused: number; 
   let synced = 0;
   let paused = 0;
 
-  // One wallet pays all of a customer's live campaigns.
-  const liveDailyByUser = new Map<string, number>();
-  for (const r of rows) {
-    if (r.campaign.status !== "live") continue;
-    liveDailyByUser.set(r.campaign.userId, (liveDailyByUser.get(r.campaign.userId) ?? 0) + r.campaign.dailyBudgetCents);
-  }
-
   // Grouped by customer so one Google query covers all of an advertiser's
   // campaigns rather than one query each.
   const byCustomer = new Map<string, typeof rows>();
@@ -182,49 +174,65 @@ export async function runSpendSync(): Promise<{ synced: number; paused: number; 
           log("failed to record spend", { campaignId: row.campaign.id, error: String(err) });
         }
       }
+    }
+  }
 
-      // Out of money → pause at Google. This is the moment the org stops
-      // financing the campaign.
-      // A SCHEDULED campaign (the spread days, "$55 a month") also stops while
-      // money is left but under 2 days of budget: Google may spend 2x on its
-      // next serving day, before this hourly sync sees it (lib/schedule/spread.ts).
-      // A stopped campaign only needed its late spend recorded.
-      if (row.campaign.status !== "live") continue;
-      const balance = await getBalance(row.campaign.userId);
-      if (
-        pauseForFunds({
-          balanceMinor: balance?.balanceMinor ?? 0,
-          scheduled: row.campaign.adSchedule != null,
-          liveDailyMinor: liveDailyByUser.get(row.campaign.userId) ?? row.campaign.dailyBudgetCents,
-        })
-      ) {
-        try {
-          await pauseCampaign({
-            accessToken,
-            customerId,
-            campaignResourceName: row.campaign.googleCampaignResourceName!,
-          });
-          await db
-            .update(campaigns)
-            .set({ status: "paused", pausedForFundsAt: new Date(), updatedAt: new Date() })
-            .where(eq(campaigns.id, row.campaign.id));
-          paused += 1;
-          log("paused a campaign for insufficient funds", { campaignId: row.campaign.id });
-        } catch (err) {
-          // Worth shouting about: a failed pause means the org keeps paying.
-          log("FAILED TO PAUSE an out-of-funds campaign", {
-            campaignId: row.campaign.id,
-            error: String(err),
-          });
-          // The backstop: freeze their Mercury card so Google's next charge
-          // declines. Only here, not after a successful pause — Google still
-          // bills for ads already shown, and a declined charge flags the
-          // account.
-          await freezeCardsForUser(
-            row.campaign.userId,
-            `wallet empty and pausing campaign ${row.campaign.id} at Google failed`,
-          ).catch((e) => log("card freeze threw", { error: String(e) }));
-        }
+  // Pauses, AFTER every debit of this run (2026-11-28). The old loop checked
+  // each campaign right after its own debit against a live total computed
+  // once at the start and never lowered: so whether a campaign paused
+  // depended on the row order, and every live campaign processed after the
+  // balance dipped paused too (three $5 ads at $29.29: two paused where one
+  // was enough). Now one wallet = one decision: campaignsToPauseForFunds
+  // (lib/wallet/runway.ts) pauses only as many as it takes to get back over
+  // 2x the remaining live daily total. A stopped campaign only needed its
+  // late spend recorded above.
+  const liveByUser = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (r.campaign.status !== "live" || !r.account.customerId) continue;
+    liveByUser.set(r.campaign.userId, [...(liveByUser.get(r.campaign.userId) ?? []), r]);
+  }
+  for (const [userId, live] of liveByUser) {
+    const balance = (await getBalance(userId))?.balanceMinor ?? 0;
+    const toPause = campaignsToPauseForFunds({
+      balanceMinor: balance,
+      live: live.map((r) => ({
+        id: r.campaign.id,
+        dailyMinor: r.campaign.dailyBudgetCents,
+        scheduled: r.campaign.adSchedule != null,
+        launchedAt: r.campaign.launchedAt ?? r.campaign.createdAt,
+        row: r,
+      })),
+    });
+    for (const { row } of toPause) {
+      // Out of money (or headroom) → pause at Google. This is the moment the
+      // org stops financing the campaign.
+      try {
+        await pauseCampaign({
+          accessToken,
+          customerId: row.account.customerId!,
+          campaignResourceName: row.campaign.googleCampaignResourceName!,
+        });
+        await db
+          .update(campaigns)
+          .set({ status: "paused", pausedForFundsAt: new Date(), updatedAt: new Date() })
+          .where(eq(campaigns.id, row.campaign.id));
+        row.campaign.status = "paused";
+        paused += 1;
+        log("paused a campaign for insufficient funds", { campaignId: row.campaign.id, balanceMinor: balance });
+      } catch (err) {
+        // Worth shouting about: a failed pause means the org keeps paying.
+        log("FAILED TO PAUSE an out-of-funds campaign", {
+          campaignId: row.campaign.id,
+          error: String(err),
+        });
+        // The backstop: freeze their Mercury card so Google's next charge
+        // declines. Only here, not after a successful pause — Google still
+        // bills for ads already shown, and a declined charge flags the
+        // account.
+        await freezeCardsForUser(
+          row.campaign.userId,
+          `wallet empty and pausing campaign ${row.campaign.id} at Google failed`,
+        ).catch((e) => log("card freeze threw", { error: String(e) }));
       }
     }
   }

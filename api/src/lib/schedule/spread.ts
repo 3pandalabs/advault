@@ -90,6 +90,10 @@ export function sameSchedule(a: AdSchedule | null, b: AdSchedule | null): boolea
  * OVERSPEND_FACTOR x the daily budget of every live campaign sharing the
  * wallet: Google may spend 2x on a serving day, and the next one may be hours
  * away, before our hourly sync sees the spend.
+ *
+ * The one-campaign form of the rule. render/spendSync.ts applies it to the
+ * whole wallet at once through campaignsToPauseForFunds (lib/wallet/runway.ts),
+ * which pauses only as many campaigns as it takes.
  */
 export function pauseForFunds(args: { balanceMinor: number; scheduled: boolean; liveDailyMinor: number }): boolean {
   if (args.balanceMinor <= 0) return true;

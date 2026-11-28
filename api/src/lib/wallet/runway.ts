@@ -9,6 +9,7 @@
 // $5 a day", "about 2 days left".
 
 import type { Currency } from "../pricing/index.js";
+import { OVERSPEND_FACTOR } from "../schedule/spread.js";
 
 /** Top-up presets (minor units). The first is also the smallest custom amount. */
 export const TOPUP_PRESETS_MINOR: Record<Currency, number[]> = {
@@ -66,7 +67,13 @@ export type BudgetState =
   | "ok"
   /** Live, and under the low threshold. */
   | "low"
-  /** A campaign is paused (or about to be) because the balance ran out. */
+  /**
+   * Money is left, but a campaign is paused for funds: the balance is under
+   * the 2x headroom a scheduled ad needs (lib/schedule/spread.ts). Not "ran
+   * out" (2026-11-28: $29.29 left, banner said the budget ran out).
+   */
+  | "protecting"
+  /** The balance is gone (<= 0) with a live or paused-for-funds campaign. */
   | "empty";
 
 /**
@@ -83,35 +90,103 @@ export function budgetState(args: {
   pausedForFunds: number;
 }): { state: BudgetState; daysLeft: number | null } {
   const { balanceMinor, currency, liveDailyMinor, pausedForFunds } = args;
-  if (liveDailyMinor <= 0) {
-    return pausedForFunds > 0 ? { state: "empty", daysLeft: 0 } : { state: "idle", daysLeft: null };
-  }
+  if (liveDailyMinor <= 0 && pausedForFunds <= 0) return { state: "idle", daysLeft: null };
   const daysLeft = daysOfBudget(balanceMinor, liveDailyMinor);
-  if (balanceMinor <= 0 || pausedForFunds > 0) return { state: "empty", daysLeft };
+  if (balanceMinor <= 0) return { state: "empty", daysLeft };
+  if (pausedForFunds > 0) return { state: "protecting", daysLeft };
   if (isLowBalance(balanceMinor, liveDailyMinor, currency)) return { state: "low", daysLeft };
   return { state: "ok", daysLeft };
 }
 
+// ---------------------------------------------------------------------------
+// Pause and resume for funds: ONE rule, applied the same way by the hourly
+// spend sync (render/spendSync.ts), the resume sweep (lib/billing/resume.ts)
+// and the owner's own Resume button (routes/campaignRunState.ts).
+//
+// Pause: a SCHEDULED live campaign needs balance >= OVERSPEND_FACTOR (2) x
+// the daily budgets of EVERY live campaign sharing the wallet, because Google
+// may spend 2x on a serving day before the hourly sync sees it. Any campaign
+// pauses at a balance <= 0. Only as many campaigns pause as it takes to get
+// back over 2x (2026-11-28: three $5 ads at $29.29 paused two; one was enough).
+//
+// Resume: a campaign restarts only if afterwards
+//   balance >= OVERSPEND_FACTOR x (already-live daily) + fundedDays x (restarted daily)
+// fundedDays is MIN_FUNDED_DAYS (3), the launch guard's cover, so with nothing
+// else live this is the old "3 days of its own budget" rule. The extra day per
+// restarted campaign is the hysteresis: the pause rule cannot fire again until
+// at least one more day of that budget has been spent, so nothing flaps.
+// ---------------------------------------------------------------------------
+
+/** Balance a resume needs: 2x what is already live + fundedDays x what restarts. */
+export function resumeRequiredMinor(args: {
+  liveDailyMinor: number;
+  resumingDailyMinor: number;
+  fundedDays: number;
+}): number {
+  return OVERSPEND_FACTOR * Math.max(0, args.liveDailyMinor) + args.fundedDays * Math.max(0, args.resumingDailyMinor);
+}
+
 /**
- * Which paused-for-funds campaigns a balance can restart, in the order given.
- * Each must leave the SAME cover the launch guard demands (`fundedDays` of the
- * running total of daily budgets, MIN_FUNDED_DAYS in lib/wallet), so a top-up
- * that would only buy a few hours does not flap a campaign on and off. A
- * campaign whose run already ended (`endsOn` before today, UTC) stays paused:
- * Google has stopped it for good.
+ * Which live campaigns the spend sync pauses for funds, given the balance
+ * AFTER this run's debits.
+ *
+ * - Balance <= 0: every live campaign (the money is gone).
+ * - Otherwise only scheduled campaigns ever pause (an always-on campaign
+ *   runs to an empty wallet, as before), one at a time, until
+ *   balance >= 2 x the remaining live daily total, and no more.
+ * - Which one first (deterministic): the biggest daily budget (frees the most
+ *   headroom, so the fewest ads stop), then the most recently launched (the
+ *   ad that has run longest keeps running), then id.
+ */
+export function campaignsToPauseForFunds<
+  T extends { id: string; dailyMinor: number; scheduled: boolean; launchedAt: Date | null },
+>(args: { balanceMinor: number; live: T[] }): T[] {
+  if (args.balanceMinor <= 0) return [...args.live];
+  let total = args.live.reduce((sum, c) => sum + Math.max(0, c.dailyMinor), 0);
+  const order = args.live
+    .filter((c) => c.scheduled)
+    .sort(
+      (a, b) =>
+        b.dailyMinor - a.dailyMinor ||
+        (b.launchedAt?.getTime() ?? 0) - (a.launchedAt?.getTime() ?? 0) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  const out: T[] = [];
+  for (const c of order) {
+    if (args.balanceMinor >= OVERSPEND_FACTOR * total) break;
+    out.push(c);
+    total -= Math.max(0, c.dailyMinor);
+  }
+  return out;
+}
+
+/**
+ * Which paused-for-funds campaigns a balance can restart, in the order given,
+ * by the resume rule above: `liveDailyMinor` (campaigns already running on
+ * the wallet) counts too, so a restart can never put the account straight
+ * back under the pause threshold. A campaign whose run already ended
+ * (`endsOn` before today, UTC) stays paused: Google has stopped it for good.
  */
 export function campaignsToResume<T extends { dailyMinor: number; endsOn: string | null }>(args: {
   balanceMinor: number;
   candidates: T[];
   fundedDays: number;
   todayIso: string;
+  /** Sum of daily budgets of the wallet's campaigns that are already live. */
+  liveDailyMinor?: number;
 }): T[] {
+  const live = args.liveDailyMinor ?? 0;
   const out: T[] = [];
   let committed = 0;
   for (const c of args.candidates) {
     if (c.endsOn && c.endsOn < args.todayIso) continue;
     if (c.dailyMinor <= 0) continue;
-    if (args.balanceMinor < (committed + c.dailyMinor) * args.fundedDays) continue;
+    const required = resumeRequiredMinor({
+      liveDailyMinor: live,
+      resumingDailyMinor: committed + c.dailyMinor,
+      fundedDays: args.fundedDays,
+    });
+    if (args.balanceMinor < required) continue;
     committed += c.dailyMinor;
     out.push(c);
   }

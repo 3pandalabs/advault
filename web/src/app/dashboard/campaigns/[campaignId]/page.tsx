@@ -484,7 +484,9 @@ export default function CampaignDetailPage({
         setPlanPrompt({ firstMonthIncluded: err.body?.firstMonthIncluded === true });
       } else {
         const detail = err instanceof ApiError ? err.detail : undefined;
-        setError(LAUNCH_ERRORS[code] ?? detail ?? `Couldn't ${action} the ad (${code}).`);
+        // A refused resume says how much to add, or to pause another ad.
+        const own = code === "insufficient_funds" && action === "resume" ? detail : undefined;
+        setError(own ?? LAUNCH_ERRORS[code] ?? detail ?? `Couldn't ${action} the ad (${code}).`);
       }
     } finally {
       setBusy(false);

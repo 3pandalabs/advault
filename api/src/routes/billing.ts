@@ -128,7 +128,9 @@ export async function billingRoutes(app: FastifyInstance) {
   app.register(async (secured) => {
     secured.addHook("onRequest", requireAuth);
 
-    secured.get("/wallet", async (req) => {
+    secured.get("/wallet", async (req, reply) => {
+      // Live picture for the banners: never let a cache keep an old one.
+      reply.header("cache-control", "no-store");
       const [user] = await db
         .select({ currencyCode: users.currencyCode })
         .from(users)
@@ -145,6 +147,7 @@ export async function billingRoutes(app: FastifyInstance) {
           status: campaigns.status,
           dailyMinor: campaigns.dailyBudgetCents,
           pausedForFundsAt: campaigns.pausedForFundsAt,
+          endsOn: campaigns.endsOn,
         })
         .from(campaigns)
         .innerJoin(adAccounts, eq(campaigns.adAccountId, adAccounts.id))
@@ -156,7 +159,12 @@ export async function billingRoutes(app: FastifyInstance) {
           ),
         );
       const live = running.filter((c) => c.status === "live");
-      const pausedForFunds = running.filter((c) => c.status === "paused" && c.pausedForFundsAt);
+      // A funds-paused ad whose run already ended can never restart (the
+      // resume sweep skips it), so it must not hold the banner up for ever.
+      const today = new Date().toISOString().slice(0, 10);
+      const pausedForFunds = running.filter(
+        (c) => c.status === "paused" && c.pausedForFundsAt && !(c.endsOn && c.endsOn < today),
+      );
       const liveDailyMinor = live.reduce((sum, c) => sum + c.dailyMinor, 0);
       const { state, daysLeft } = budgetState({
         balanceMinor: wallet.balanceMinor,
