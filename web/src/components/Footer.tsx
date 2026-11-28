@@ -53,6 +53,9 @@ export function Footer() {
         <Link href="/contact" className="text-zinc-400 hover:text-zinc-200">
           Contact us
         </Link>
+        <Link href="/referral-terms" className="text-zinc-400 hover:text-zinc-200">
+          Referral program
+        </Link>
         <FollowUs className="text-zinc-400" />
       </div>
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 text-sm text-zinc-500">

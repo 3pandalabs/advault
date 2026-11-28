@@ -142,6 +142,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 2026-11-15, see api/src/routes/cinematic.ts. The page still
                 works by URL for anyone with past orders or pack credits. */}
             <Link
+              href="/dashboard/refer"
+              className="rounded-lg px-3 py-2 text-zinc-300 hover:bg-white/10"
+            >
+              Refer &amp; earn
+            </Link>
+            <Link
               href="/dashboard/subscription"
               className="rounded-lg px-3 py-2 text-zinc-300 hover:bg-white/10"
             >

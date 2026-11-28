@@ -43,6 +43,8 @@ import { cinematicRoutes } from "./routes/cinematic.js";
 import { offerRoutes } from "./routes/offers.js";
 import { youtubeRoutes } from "./routes/youtube.js";
 import { sitevaultAuthRoutes } from "./routes/sitevaultAuth.js";
+import { referralRoutes } from "./routes/referrals.js";
+import { sitevaultReferralRoutes } from "./routes/referrals.js";
 import { signinHandoffRoutes } from "./routes/signinHandoff.js";
 import { sitevaultLeadRoutes } from "./routes/sitevaultLeads.js";
 import { leadRoutes } from "./routes/leads.js";
@@ -174,6 +176,8 @@ await app.register(contactRoutes);
 await app.register(siteVisitRoutes);
 // SiteVault checks AdVault logins here (same email + password on both).
 await app.register(sitevaultAuthRoutes, { db });
+await app.register(sitevaultReferralRoutes, { db });
+await app.register(referralRoutes, { db });
 // Leads from customers' SiteVault sites (lib/leads): internal store + the owner's inbox.
 await app.register(sitevaultLeadRoutes, { db });
 await app.register(leadRoutes, { db });

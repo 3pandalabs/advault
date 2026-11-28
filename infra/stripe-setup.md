@@ -36,7 +36,13 @@ Developers → Webhooks → Add endpoint:
 
 - URL: `https://api.advault.3pandalabs.com/webhooks/stripe`
 - Events: `checkout.session.completed`, `checkout.session.expired`,
-  `invoice.paid`, `invoice.payment_failed`, `customer.subscription.deleted`
+  `invoice.paid`, `invoice.payment_failed`, `customer.subscription.deleted`,
+  and for the referral program (2026-11-28) `charge.refunded`,
+  `charge.dispute.created`, `charge.dispute.funds_withdrawn`. Those three
+  only ever reverse referral commissions (matched on the payment's Stripe
+  ids, SiteVault payments included); without them a refund inside the
+  30-day hold is NOT reversed automatically (admin can still reverse one:
+  `POST /admin/referrals/commissions/:id/reverse`).
 
 Copy its **signing secret** into `STRIPE_WEBHOOK_SECRET`. Do not add the older
 per-purpose URLs (`/webhooks/{payments,purchases,subscriptions}/stripe`) as

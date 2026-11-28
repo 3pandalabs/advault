@@ -20,6 +20,8 @@ import {
 import { providerByName, providerFor } from "../lib/payments/index.js";
 import { pushSiteOfferSoon } from "../lib/siteOffer/index.js";
 import { publishPaidWebsiteSoon } from "../lib/websiteFee/index.js";
+import { recordCommissionSafely } from "../lib/referrals/index.js";
+import { stripeEventFacts } from "../lib/referrals/stripeEvent.js";
 import {
   createPurchase,
   markPurchasePaid,
@@ -464,6 +466,24 @@ export async function cinematicRoutes(app: FastifyInstance) {
       if (purchase.sku === "offer_change") {
         await onOfferChangePaid(purchase.id).catch((err) =>
           req.log.error({ err, purchaseId: purchase.id }, "offer change publish after payment failed"),
+        );
+      }
+      // Referral program (lib/referrals): every purchase is our revenue (ads,
+      // website fee, offer add-ons; no ad budget is sold here). Never throws.
+      if (!result.alreadyApplied && provider.name === "stripe") {
+        await recordCommissionSafely(
+          db,
+          {
+            customerUserId: purchase.userId,
+            app: "advault",
+            sourceKind: "purchase",
+            sourceId: purchase.id,
+            ...stripeEventFacts(event.raw),
+            currency: purchase.currencyCode,
+            grossMinor: purchase.amountMinor,
+            revenueMinor: purchase.amountMinor,
+          },
+          (m) => req.log.info(m),
         );
       }
       return reply.code(200).send({ ok: true, alreadyApplied: result.alreadyApplied });

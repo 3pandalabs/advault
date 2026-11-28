@@ -8,6 +8,7 @@ import { allowContact, contactBody, contactMail } from "../lib/contact.js";
 import { verifySecret } from "../auth/password.js";
 import { createSitevaultAccount, markAppUsed, type Db } from "../lib/sharedAccount/index.js";
 import { isFreshSignup, notifyNewUser } from "../lib/newUserAlert.js";
+import { attributeSignup } from "../lib/referrals/index.js";
 import { changePassword, confirmPasswordReset, requestPasswordReset } from "../lib/passwordReset/index.js";
 
 // SiteVault's server-to-server window onto the shared 3PandaLabs account
@@ -97,14 +98,21 @@ export async function sitevaultAuthRoutes(app: FastifyInstance, opts: { db: Db }
           password: z.string().min(8).max(200),
           createdAt: isoTime,
           sitevaultUsedAt: isoTime,
+          // Referral program (0052): the 3pl_ref cookie SiteVault saw at sign-up.
+          referralCode: z.string().max(40).optional(),
         }),
       },
     },
     async (req, reply) => {
-      const body = req.body as { email: string; password: string; createdAt?: string; sitevaultUsedAt?: string };
-      const r = await createSitevaultAccount(db, body);
+      const body = req.body as { email: string; password: string; createdAt?: string; sitevaultUsedAt?: string; referralCode?: string };
+      const { referralCode, ...account } = body;
+      const r = await createSitevaultAccount(db, account);
       if (r.status === "exists") return reply.code(409).send({ ok: false, error: "email_exists", userId: r.userId, email: r.email });
       req.log.info({ userId: r.userId }, "account created from sitevault");
+      // Only a NEW sign-up is attributed (never an older account being moved over).
+      if (referralCode && isFreshSignup(body.createdAt)) {
+        await attributeSignup(db, r.userId, referralCode).catch((err) => req.log.warn({ err }, "referral attribution failed"));
+      }
       // An older SiteVault account moved over keeps its original createdAt: not news.
       if (isFreshSignup(body.createdAt)) {
         notifyNewUser({ app: "SiteVault", email: r.email, userId: r.userId }, (m) => req.log.warn(m));

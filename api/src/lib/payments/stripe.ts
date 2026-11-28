@@ -43,6 +43,25 @@ export function stripeLineItems(req: CheckoutRequest): Record<string, string> {
   return out;
 }
 
+/**
+ * The bare Stripe-Signature check, for events no provider handler parses
+ * (refunds and disputes for the referral program, routes/stripeWebhook.ts).
+ * Same rules as verifyWebhook below: any v1 match, 5-minute tolerance.
+ */
+export function stripeSignatureValid(rawBody: string, header: string | undefined, secret = WEBHOOK_SECRET, nowSeconds = Date.now() / 1000): boolean {
+  if (!header || !secret) return false;
+  const parts = header.split(",");
+  const ts = parts.find((p) => p.startsWith("t="))?.slice(2);
+  if (!ts || !Number.isFinite(Number(ts)) || Math.abs(nowSeconds - Number(ts)) > TOLERANCE_SECONDS) return false;
+  const expected = Buffer.from(createHmac("sha256", secret).update(`${ts}.${rawBody}`).digest("hex"));
+  return parts
+    .filter((p) => p.startsWith("v1="))
+    .some((p) => {
+      const a = Buffer.from(p.slice(3));
+      return a.length === expected.length && timingSafeEqual(a, expected);
+    });
+}
+
 export const stripe: PaymentProvider = {
   name: "stripe",
 

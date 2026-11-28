@@ -12,6 +12,7 @@ import {
   campaigns,
   leads,
   passwordResetTokens,
+  referralPartners,
   sessions,
   subscriptions,
   termsAcceptances,
@@ -150,6 +151,10 @@ export async function deleteAccount(userId: string): Promise<DeleteResult> {
     // WhatsApp transcript (phone, what they typed, voice-note transcripts;
     // 0047) and any offer change not yet at Google (lib/offerSwap).
     await tx.delete(whatsappMessages).where(eq(whatsappMessages.userId, userId));
+    // Referral program (0052): the partner's PayPal/Wise email. The code and
+    // commission rows stay (financial records); unpaid commissions of a deleted
+    // partner are simply never paid (recordCommission skips deleted partners).
+    await tx.update(referralPartners).set({ payoutEmail: null, updatedAt: now }).where(eq(referralPartners.userId, userId));
     // Leads from their SiteVault site (lib/leads): their customers' names,
     // phones, emails, messages and photo links. Also any lead stored before an
     // owner was matched, under the email being anonymised.
