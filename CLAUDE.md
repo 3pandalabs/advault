@@ -1068,7 +1068,31 @@ Google; `custom` is never touched). The owner can switch back with
 schedule it tends to. `spendSync` pauses a SCHEDULED campaign once the
 balance is under 2 x the live daily total (`pauseForFunds`), so the wallet
 cannot go negative; at exactly $5/day $35 shows 6 days and $5 rolls over, and
-at Google's 2x worst case 3 days. Resume still needs 3 days of budget.
+at Google's 2x worst case 3 days.
+
+**One pause/resume rule for the whole wallet (2026-11-28, `lib/wallet/runway.ts`).**
+Three $5 ads at $29.29 paused TWO (the check ran per row, after each debit,
+against a live total never lowered after a pause), the resume sweep counted
+only the candidates (3x their own budget) and the owner's Resume only its own
+ad, so ads flapped and the banner said "ran out" with money left. Now:
+- `spendSync` applies every debit first, then per user
+  `campaignsToPauseForFunds`: everything at a balance <= 0; otherwise only
+  scheduled ads, one at a time (biggest daily budget, then newest launch,
+  then id) until balance >= 2 x the remaining live daily total.
+- Resume (sweep `campaignsToResume`, and the owner's `POST /campaigns/:id/resume`
+  via `resumeFundsCheck`) needs balance >= 2 x the ads ALREADY live + 3
+  (MIN_FUNDED_DAYS) x the ads restarting (`resumeRequiredMinor`). With nothing
+  else live that is the old 3-days rule; the extra day is the hysteresis.
+  The owner's refusal is 402 `insufficient_funds` with `shortfallMinor`,
+  `otherLiveCount` and a `detail` saying how much to add or to pause another ad.
+- The owner pausing an ad that is paused for funds clears `paused_for_funds_at`
+  (their choice wins: no banner, no auto-restart on a top-up).
+- `GET /wallet` `budget.state` adds `protecting` (paused for funds, money left);
+  `empty` = the balance is gone. Ended runs never count as paused for funds.
+  The web banner (`web/src/lib/budgetBanner.ts`, `node scripts/budget-banner-check.mjs`)
+  says "Paused to protect your budget — $X isn't enough to safely run all N
+  ads…" for `protecting` and "ran out" only at <= 0.
+Tests: `routes/budgetPause.test.ts` (PGlite), `lib/wallet/runway.test.ts`.
 
 ## Admin "Test as customer" (2026-11-17, migration 0027, `lib/testMode`)
 

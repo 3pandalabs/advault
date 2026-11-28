@@ -1380,11 +1380,12 @@ export type Wallet = {
   display: string;
   /**
    * The budget picture for the banners (live, platform-funded campaigns).
-   * idle = nothing running; low = under max(2 days, $10); empty = paused (or
-   * about to be) because the budget ran out.
+   * idle = nothing running; low = under max(2 days, $10); protecting = an ad
+   * is paused for funds while money is left (under Google's 2x headroom);
+   * empty = the balance is gone.
    */
   budget?: {
-    state: "idle" | "ok" | "low" | "empty";
+    state: "idle" | "ok" | "low" | "protecting" | "empty";
     daysLeft: number | null;
     liveDailyMinor: number;
     liveCampaignIds: string[];

@@ -11,7 +11,9 @@ import { loadOwnedCampaign } from "../lib/ownership.js";
 import { takenDownRefusal } from "../lib/compliance/policy.js";
 import { ensurePlanForRunning, syncPlanBillingForUser } from "../lib/planBilling/index.js";
 import { planGateBody } from "../lib/planBilling/policy.js";
-import { canLaunch, MIN_FUNDED_DAYS } from "../lib/wallet/index.js";
+import { resumeFundsCheck } from "../lib/billing/resume.js";
+import { formatMinor, type Currency } from "../lib/pricing/index.js";
+import { MIN_FUNDED_DAYS } from "../lib/wallet/index.js";
 
 // "Pause anytime: no fee while paused." (2026-11-19, lib/planBilling)
 //
@@ -45,7 +47,21 @@ export async function campaignRunStateRoutes(app: FastifyInstance) {
       const { campaignId } = req.params as { campaignId: string };
       const campaign = await loadOwnedCampaign(campaignId, req.userId!, reply);
       if (!campaign) return;
-      if (campaign.status === "paused") return { campaign, alreadyPaused: true };
+      if (campaign.status === "paused") {
+        // Paused for funds, and now the owner wants it paused: their choice
+        // wins. Drop the funds marker so a top-up doesn't switch it back on
+        // and the banner stops saying the budget is the reason.
+        if (campaign.pausedForFundsAt) {
+          const [updated] = await db
+            .update(campaigns)
+            .set({ pausedForFundsAt: null, lowBalanceAlertedAt: null, updatedAt: new Date() })
+            .where(eq(campaigns.id, campaignId))
+            .returning();
+          const plan = await syncPlanBillingForUser(req.userId!);
+          return { campaign: updated, alreadyPaused: true, plan };
+        }
+        return { campaign, alreadyPaused: true };
+      }
       if (campaign.status !== "live" || !campaign.googleCampaignResourceName) {
         return reply.code(409).send({ error: "not_running" });
       }
@@ -104,16 +120,26 @@ export async function campaignRunStateRoutes(app: FastifyInstance) {
         });
       }
 
-      // Same money gates as launch: the org must not front spend it doesn't hold.
+      // Same rule as the hourly sync's own resume (lib/wallet/runway.ts):
+      // the ads already running on the wallet count too. Checking only this
+      // ad's 3 days let a resume through that the next sync paused again.
       if (requiresWalletCheck(target.account)) {
-        const funds = await canLaunch(req.userId!, campaign.dailyBudgetCents);
+        const funds = await resumeFundsCheck(req.userId!, campaign);
         if (!funds.ok) {
+          const currency = campaign.currencyCode as Currency;
+          const money = (m: number) => formatMinor(m, currency);
+          const detail =
+            funds.otherLiveCount > 0
+              ? `${money(funds.balanceMinor)} isn't enough to safely run ${funds.otherLiveCount + 1} ads (Google can spend up to 2× a day on days your ad shows). Add at least ${money(funds.shortfallMinor)} to your ad budget, or pause another ad first.`
+              : `Add at least ${money(funds.shortfallMinor)} to your ad budget first: it needs ${MIN_FUNDED_DAYS} days of budget (${money(funds.requiredMinor)}) to restart.`;
           return reply.code(402).send({
             error: "insufficient_funds",
             balanceMinor: funds.balanceMinor,
             requiredMinor: funds.requiredMinor,
+            shortfallMinor: funds.shortfallMinor,
+            otherLiveCount: funds.otherLiveCount,
             currencyCode: campaign.currencyCode,
-            detail: `Add to your ad budget first: it needs ${MIN_FUNDED_DAYS} days of budget to restart.`,
+            detail,
           });
         }
       }

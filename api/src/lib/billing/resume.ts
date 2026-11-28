@@ -1,9 +1,9 @@
-import { and, eq, isNotNull, ne } from "drizzle-orm";
+import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { adAccounts, campaigns } from "../../db/schema.js";
 import { enableCampaign, isMccConfigured, mccAccessToken } from "../googleAds/mcc.js";
 import { getBalance, MIN_FUNDED_DAYS } from "../wallet/index.js";
-import { campaignsToResume } from "../wallet/runway.js";
+import { campaignsToResume, resumeRequiredMinor } from "../wallet/runway.js";
 import { planAllowsRunningFor } from "../planBilling/index.js";
 
 // A top-up restarts what an empty wallet stopped (2026-11-19).
@@ -16,8 +16,62 @@ import { planAllowsRunningFor } from "../planBilling/index.js";
 // sync every hour (backstop for a failed Google call).
 //
 // Only campaigns WE paused for funds are touched — never one paused for any
-// other reason — and only when the balance again covers the launch guard's
-// MIN_FUNDED_DAYS, so a tiny top-up cannot flap a campaign on and off.
+// other reason — and only by the resume rule in lib/wallet/runway.ts: the
+// campaigns ALREADY live on the wallet count too (2x their daily), plus
+// MIN_FUNDED_DAYS of each restarted one. Before 2026-11-28 the live ones were
+// ignored, so a restart could put the account straight back under the spend
+// sync's pause threshold and the ad flapped on and off every hour.
+
+/**
+ * Sum of daily budgets of the user's LIVE platform-funded campaigns (the ones
+ * the wallet is paying for right now), optionally leaving one out.
+ */
+export async function liveWalletDailyMinor(userId: string, exceptCampaignId?: string): Promise<{ dailyMinor: number; count: number }> {
+  const [row] = await db
+    .select({
+      dailyMinor: sql<number>`coalesce(sum(${campaigns.dailyBudgetCents}), 0)::int`,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(campaigns)
+    .innerJoin(adAccounts, eq(campaigns.adAccountId, adAccounts.id))
+    .where(
+      and(
+        eq(campaigns.userId, userId),
+        eq(campaigns.status, "live"),
+        eq(adAccounts.billingMode, "platform"),
+        exceptCampaignId ? ne(campaigns.id, exceptCampaignId) : undefined,
+      ),
+    );
+  return { dailyMinor: Number(row?.dailyMinor ?? 0), count: Number(row?.count ?? 0) };
+}
+
+/**
+ * The owner's Resume button on a wallet-funded campaign: the same rule as the
+ * sweep, so a resume the next hourly sync would undo is refused up front.
+ */
+export async function resumeFundsCheck(
+  userId: string,
+  campaign: { id: string; dailyBudgetCents: number },
+): Promise<
+  | { ok: true }
+  | { ok: false; balanceMinor: number; requiredMinor: number; shortfallMinor: number; otherLiveCount: number }
+> {
+  const balance = (await getBalance(userId))?.balanceMinor ?? 0;
+  const others = await liveWalletDailyMinor(userId, campaign.id);
+  const required = resumeRequiredMinor({
+    liveDailyMinor: others.dailyMinor,
+    resumingDailyMinor: campaign.dailyBudgetCents,
+    fundedDays: MIN_FUNDED_DAYS,
+  });
+  if (balance >= required) return { ok: true };
+  return {
+    ok: false,
+    balanceMinor: balance,
+    requiredMinor: required,
+    shortfallMinor: required - balance,
+    otherLiveCount: others.count,
+  };
+}
 
 function log(msg: string, extra?: unknown): void {
   console.log(JSON.stringify({ job: "resume-funded", msg, extra: extra ?? undefined }));
@@ -48,7 +102,9 @@ export async function resumeFundedCampaigns(userId: string): Promise<number> {
           isNotNull(campaigns.googleCampaignResourceName),
           isNotNull(adAccounts.customerId),
         ),
-      );
+      )
+      // Deterministic: the longest-waiting ad restarts first.
+      .orderBy(campaigns.pausedForFundsAt, campaigns.id);
     if (rows.length === 0) return 0;
 
     // The plan must cover now (lib/planBilling). A plan that stopped and
@@ -61,8 +117,10 @@ export async function resumeFundedCampaigns(userId: string): Promise<number> {
     }
 
     const balance = (await getBalance(userId))?.balanceMinor ?? 0;
+    const live = await liveWalletDailyMinor(userId);
     const pick = campaignsToResume({
       balanceMinor: balance,
+      liveDailyMinor: live.dailyMinor,
       candidates: rows,
       fundedDays: MIN_FUNDED_DAYS,
       todayIso: new Date().toISOString().slice(0, 10),
