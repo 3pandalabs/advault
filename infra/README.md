@@ -40,3 +40,39 @@ upload queue fills, and **no campaign can ever serve** — and nothing in
 `/health` or a green deploy disagrees. Do step 6 before you conclude the app
 works. `counts.renderedNotOnYouTube` in `/metrics` is the number that tells the
 truth.
+
+## Moving AdVault to another server, region or cloud
+
+Placement is config: the org runbook is knowledge_base
+`infra/runbooks/move-app.md`, driven by `apps.advault` in `infra/regions.yaml`.
+The code takes everything server-specific from env (`DATABASE_URL`, `R2_*`,
+`WEB_ORIGIN`, `SITEVAULT_URL`, `MAILER_URL`, ...), uses no Temporal, and keeps
+no files on disk: renderer scratch lives in `RENDER_WORK_DIR` / tmp and is
+deleted after each job, every output goes to R2, and neither Coolify app has a
+persistent volume. What does NOT follow the app by itself:
+
+1. **`api-internal.advault` is DNS-only (grey), not proxied.** advault-web's
+   server-side code (`INTERNAL_API_URL`) and SiteVault's Worker
+   (`ADVAULT_API_URL`: shared logins, internal site calls) use it, because
+   Cloudflare blocks same-account orange-to-orange fetches. At cutover change
+   its A record to the new IP and **keep it grey**. The org runbook's step 9
+   says "keep proxied"; for this record that would break SiteVault sign-in and
+   every server-rendered AdVault page. The new box's firewall must admit
+   Cloudflare's ranges on 443 (Worker subrequests arrive from them).
+2. **Mercury API token IP allowlist** (`MERCURY_API_TOKEN`, managed billing):
+   add the new server's IPv4 in Mercury before cutover, remove the old one
+   after. Otherwise card creation, freeze and unfreeze fail.
+3. **`GOOGLE_PLACES_API_KEY` is IP-restricted** in Google Cloud: add the new
+   IPv4 before cutover, or "Find my business on Google" and the rating line
+   stop.
+4. **Backups**: the `advault` schedule belongs to the old server's Postgres.
+   Recreate it on the new one with an in-region bucket (move-app step 6).
+   `advault-backups` sits in ENAM today while the app is in the EU (flagged in
+   regions.yaml), so it needs a new WEUR bucket even without a move.
+5. **External callbacks are hostname-based and need no change**: Stripe
+   `https://api.advault.3pandalabs.com/webhooks/stripe`, Meta
+   `https://api.advault.3pandalabs.com/webhooks/whatsapp`, Google OAuth
+   `https://advault.3pandalabs.com/oauth/{google,youtube}/callback`
+   (built from `WEB_ORIGIN`).
+6. Coolify memory limits are unset on both containers today. Set them on the
+   new copies: the renderer runs ffmpeg and headless Chrome.

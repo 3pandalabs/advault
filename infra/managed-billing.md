@@ -83,7 +83,9 @@ first attempt succeeds, and this whole section stops applying — no code change
 
 ### Mercury
 1. **Settings → API tokens**: create a **read-write** token. If Mercury asks for
-   allowed IPs, add the server's `167.233.223.241`.
+   allowed IPs, add the IPv4 of the server advault-api/renderer run on
+   (`servers.<id>.ipv4` in knowledge_base `infra/regions.yaml`). A move to
+   another server must add the new IP first: see README "Moving AdVault".
 2. Pick the **checking account** cards spend from, and the **cardholder** (the
    team member every card belongs to). Their ids come from the API:
    `GET https://api.mercury.com/api/v1/accounts` and `GET .../users` with

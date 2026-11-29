@@ -10,7 +10,7 @@ Only one holds the app databases; the other has template databases only. Confirm
 before running anything:
 
 ```bash
-ssh root@167.233.223.241
+ssh root@<server ip>
 docker ps --filter ancestor=postgres:17-alpine --format '{{.ID}}  {{.Names}}'
 
 # For each candidate, check which one already has nrighar / receiptcash /
