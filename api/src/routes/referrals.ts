@@ -16,6 +16,7 @@ import {
 import { csvField, payoutEmailProblem } from "../lib/referrals/policy.js";
 import { createIpLimiter } from "../lib/siteVisits/policy.js";
 import { bearerOk } from "./sitevaultAuth.js";
+import { SITEVAULT_URL } from "../lib/sitevault/index.js";
 
 // Referral program (2026-11-28, lib/referrals, migration 0052).
 //
@@ -29,8 +30,10 @@ import { bearerOk } from "./sitevaultAuth.js";
 //   POST /admin/referrals/commissions/:id/reverse {reason}
 //   POST /internal/sitevault/referral-payments  SiteVault's paid Stripe events (bearer SITEVAULT_INTERNAL_TOKEN)
 
-const ADVAULT_ORIGIN = "https://advault.3pandalabs.com";
-const SITEVAULT_ORIGIN = "https://sitevault.3pandalabs.com";
+// Share links point at the public web hosts, from env like every other absolute
+// link the API builds (WEB_ORIGIN, SITEVAULT_URL), so no hostname is baked in.
+const ADVAULT_ORIGIN = (process.env.WEB_ORIGIN ?? "https://advault.3pandalabs.com").replace(/\/$/, "");
+const SITEVAULT_ORIGIN = SITEVAULT_URL;
 const month = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 
 export function programView() {

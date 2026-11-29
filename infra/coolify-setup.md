@@ -8,7 +8,8 @@ one `api/` workspace. Create them both.
 The ACME challenge needs the hostname to resolve, so do this before pointing
 Coolify at the repo.
 
-Cloudflare DNS, both A records → `167.233.223.241`:
+Cloudflare DNS, both A records → the IPv4 of the server AdVault runs on
+(`servers.<id>.ipv4` in knowledge_base `infra/regions.yaml`; `eu-fsn-1` today):
 
 | Record | Proxy | Why |
 |---|---|---|
@@ -129,14 +130,14 @@ curl -s https://api.advault.3pandalabs.com/health
 # {"ok":true}
 
 # api-internal is grey-cloud, so check it from the box, not your laptop:
-ssh root@167.233.223.241 \
+ssh root@<server ip> \
   "curl -s -H 'Host: api-internal.advault.3pandalabs.com' http://localhost/health"
 ```
 
 Renderer health is not an endpoint — it is the log line and the queue depth:
 
 ```bash
-ssh root@167.233.223.241 "docker logs --tail 20 \$(docker ps -qf name=advault-renderer)"
+ssh root@<server ip> "docker logs --tail 20 \$(docker ps -qf name=advault-renderer)"
 # {"worker":"...","msg":"renderer started","extra":{"concurrency":1,...}}
 ```
 
