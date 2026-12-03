@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Bricolage_Grotesque } from "next/font/google";
 import { WordmarkName, WordmarkTag, Wordmark } from "@/components/Wordmark";
 import { CostSimulator } from "@/components/CostSimulator";
+import { PlayLink } from "@/components/AppPayments";
 import { timesShownEstimate } from "@/lib/budget";
 import "./home.css";
 
@@ -148,6 +149,7 @@ export default function LandingPage() {
             </Link>
           </div>
           <p className="mt-3 text-sm text-zinc-500">No contract. Cancel any time.</p>
+          <PlayLink className="mt-1" />
         </div>
 
         <HeroStage />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { APP_PAYMENTS_MESSAGE, isInAndroidApp } from "@/lib/appPayments";
+import { APP_PAYMENTS_MESSAGE, PLAY_URL, isInAndroidApp } from "@/lib/appPayments";
 
 // TODO(play-billing): Android app = payments on the website only (temporary,
 // CLAUDE.md "Android app: payments on the website only").
@@ -37,4 +37,22 @@ export function AppPaymentsNotice({ className = "" }: { className?: string }) {
 export function WebOnlyPayment({ children, className }: { children: React.ReactNode; className?: string }) {
   const inApp = useInAndroidApp();
   return inApp ? <AppPaymentsNotice className={className} /> : <>{children}</>;
+}
+
+/** "Get it on Google Play" for the website home page. Hidden inside the app itself (no point offering the app to its own user). */
+export function PlayLink({ className = "" }: { className?: string }) {
+  const inApp = useInAndroidApp();
+  if (inApp) return null;
+  return (
+    <p className={`text-sm ${className}`}>
+      <a
+        href={PLAY_URL}
+        rel="noopener"
+        className="inline-flex min-h-11 items-center font-semibold text-amber-300 hover:text-amber-200"
+      >
+        Get it on Google Play
+      </a>
+      <span className="ml-1.5 text-zinc-500">Android app, US</span>
+    </p>
+  );
 }
