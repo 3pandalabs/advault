@@ -13,6 +13,8 @@
 // test them without a browser; the browser wrappers read window/document.
 
 export const ANDROID_APP_PACKAGE = "com.threepandalabs.advault";
+/** The live Google Play listing (published 2026-12-02, US). */
+export const PLAY_URL = `https://play.google.com/store/apps/details?id=${ANDROID_APP_PACKAGE}`;
 const REFERRER_PREFIX = `android-app://${ANDROID_APP_PACKAGE}`;
 const STORAGE_KEY = "advault.inAndroidApp";
 
