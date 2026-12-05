@@ -108,6 +108,9 @@ export const users = pgTable(
     // lib/adsConversion). Cleared once the sign-up conversion is uploaded.
     signupGclid: text("signup_gclid"),
     signupGclidAt: timestamp("signup_gclid_at", { withTimezone: true }),
+    // Outcome of the conversion report (0054): sent | rejected | failed.
+    signupConversionStatus: text("signup_conversion_status"),
+    signupConversionAt: timestamp("signup_conversion_at", { withTimezone: true }),
     // Referral program (0052, lib/referrals): the partner whose ?ref= link
     // brought this account, and when. Set ONCE at sign-up, never changed (a
     // trigger in 0052 refuses any later change). FK (ON DELETE SET NULL) lives

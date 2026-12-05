@@ -31,3 +31,17 @@ export function buildUploadBody(opts: { customerId: string; actionId: string; gc
     validateOnly: false,
   };
 }
+
+export type ServingState = "serving" | "stalled" | "no_clicks_yet" | "not_live";
+
+/**
+ * Is a campaign's ad actually getting clicks? `lastClickDate` is the newest
+ * report date (yyyy-mm-dd) with clicks, `today` the same format. Google's
+ * numbers lag, so only a gap of 2 or more full days counts as stalled.
+ */
+export function servingState(status: string, lastClickDate: string | null, today: string): ServingState {
+  if (status !== "live") return "not_live";
+  if (!lastClickDate) return "no_clicks_yet";
+  const gap = Math.round((Date.parse(today) - Date.parse(lastClickDate)) / 86_400_000);
+  return gap >= 2 ? "stalled" : "serving";
+}

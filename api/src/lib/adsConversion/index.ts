@@ -35,6 +35,11 @@ export async function reportSignupConversion(userId: string, log: (m: string) =>
       await db.update(users).set({ signupGclid: null, signupGclidAt: null }).where(eq(users.id, userId));
       return;
     }
+    const done = (status: "sent" | "rejected") =>
+      db
+        .update(users)
+        .set({ signupGclid: null, signupGclidAt: null, signupConversionStatus: status, signupConversionAt: new Date() })
+        .where(eq(users.id, userId));
     const token = await mccAccessToken();
     const res = await googleAdsCall<{ partialFailureError?: { message?: string } }>(
       `/customers/${customerId!.replace(/-/g, "")}:uploadClickConversions`,
@@ -43,10 +48,18 @@ export async function reportSignupConversion(userId: string, log: (m: string) =>
     );
     if (res.partialFailureError) {
       log(`ads conversion rejected: ${res.partialFailureError.message ?? "unknown"}`);
+      await done("rejected");
+      return;
     }
-    // Sent or rejected by Google: either way the id has no further use.
-    await db.update(users).set({ signupGclid: null, signupGclidAt: null }).where(eq(users.id, userId));
+    // Sent: the id has no further use.
+    await done("sent");
   } catch (err) {
     log(`ads conversion failed: ${err instanceof Error ? err.message : String(err)}`);
+    // The click id stays for a retry; only the outcome is recorded.
+    await db
+      .update(users)
+      .set({ signupConversionStatus: "failed", signupConversionAt: new Date() })
+      .where(eq(users.id, userId))
+      .catch(() => {});
   }
 }
