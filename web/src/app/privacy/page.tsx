@@ -26,6 +26,8 @@ import { LegalPage } from "@/components/legal/LegalPage";
 //     per-day, per-path counter, no IP / user agent stored; the IP is only an
 //     in-memory rate-limit key; web/src/lib/adAttribution.ts keeps the campaign
 //     id in localStorage for 30 days (not a cookie)
+//   - "Google click number" is web/src/lib/adAttribution.ts rememberGclid (localStorage, 30 days) +
+//     api migration 0053 users.signup_gclid, lib/adsConversion (uploaded once to Google Ads, then cleared)
 //   - the log/metric retention figures come from the monitoring stack
 //     (Loki 14 days, VictoriaMetrics 3 months)
 //   - AES-256-GCM at rest is api/src/lib/crypto.ts, bcrypt is auth/password.ts
@@ -208,7 +210,11 @@ export default function PrivacyPage() {
           one to a count for that ad, that day and that page. The count holds no IP address,
           no browser details and nothing that identifies you. Your browser remembers the
           campaign number for 30 days (in browser storage, not a cookie), and if you create
-          an account in that time we note on your account which ad brought you.
+          an account in that time we note on your account which ad brought you. If the ad was
+          a Google ad, your browser also keeps Google&rsquo;s click number (also in browser
+          storage, for 30 days); when you create an account we send that number to Google Ads
+          once, to tell it that this click led to a sign-up, and then delete it from our
+          records. We send no name, email or other detail about you.
         </li>
         <li>
           <strong>Referral program</strong> — if you open a partner&rsquo;s referral link

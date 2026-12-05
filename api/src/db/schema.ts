@@ -104,6 +104,10 @@ export const users = pgTable(
     // utm_campaign=<id> in the last 30 days. FK (ON DELETE SET NULL) lives in
     // the migration, like test_owner_id (campaigns references users).
     signupCampaignId: uuid("signup_campaign_id"),
+    // Google click id of the ad click that brought this account (0053,
+    // lib/adsConversion). Cleared once the sign-up conversion is uploaded.
+    signupGclid: text("signup_gclid"),
+    signupGclidAt: timestamp("signup_gclid_at", { withTimezone: true }),
     // Referral program (0052, lib/referrals): the partner whose ?ref= link
     // brought this account, and when. Set ONCE at sign-up, never changed (a
     // trigger in 0052 refuses any later change). FK (ON DELETE SET NULL) lives
