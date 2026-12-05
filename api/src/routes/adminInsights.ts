@@ -7,6 +7,7 @@ import { SEGMENTS, segmentOf, type Segment } from "../lib/insights/policy.js";
 import { formatMinor, type Currency } from "../lib/pricing/index.js";
 import { WINDOW_DAYS, assess, dailyBurn } from "../lib/vendors/balancePolicy.js";
 import { microsToMinor } from "../lib/adMetrics/policy.js";
+import { servingState } from "../lib/adsConversion/policy.js";
 
 // The admin Business page (web /dashboard/admin/business): customers, the
 // signup -> launch funnel, customer groups, categories, revenue and top ads.
@@ -271,6 +272,89 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
       topAds,
       customers: list,
       internal,
+    };
+  });
+
+  // Ad funnel for 3PandaLabs' own ads (2026-12-05, org admin "Ads" tab): per
+  // internal-account campaign, Google clicks and spend (hourly synced
+  // campaign_daily_metrics), ad visits (0045), real sign-ups that came from it,
+  // what happened to their Google conversion report (0054), and whether the ad
+  // is still getting clicks. Read-only, DB only. `days` = report window.
+  app.get("/admin/ad-funnel", { onRequest: requireAdminOrAnalyticsToken }, async (req) => {
+    const days = Math.min(Math.max(Number((req.query as { days?: string }).days) || 30, 1), 365);
+    const today = new Date().toISOString().slice(0, 10);
+    const rows = (
+      await db.execute<{
+        id: string;
+        business_name: string | null;
+        category: string | null;
+        label: string | null;
+        status: string;
+        impressions: number | null;
+        clicks: number | null;
+        cost_micros: number | null;
+        last_click: string | null;
+        visits: number | null;
+        signups: number;
+        conv_sent: number;
+        conv_rejected: number;
+        conv_failed: number;
+      }>(sql`
+        select c.id, c.business_name, c.business_category as category, u.internal_label as label, c.status,
+          (select sum(m.impressions) from campaign_daily_metrics m where m.campaign_id = c.id and m.date > current_date - ${days}::int) as impressions,
+          (select sum(m.clicks) from campaign_daily_metrics m where m.campaign_id = c.id and m.date > current_date - ${days}::int) as clicks,
+          (select sum(m.cost_micros) from campaign_daily_metrics m where m.campaign_id = c.id and m.date > current_date - ${days}::int) as cost_micros,
+          (select max(m.date)::text from campaign_daily_metrics m where m.campaign_id = c.id and m.clicks > 0) as last_click,
+          (select sum(v.visits) from campaign_site_visits v where v.campaign_id = c.id and v.day > current_date - ${days}::int) as visits,
+          (select count(*) from users s where s.signup_campaign_id = c.id and s.role = 'advertiser' and s.deleted_at is null
+             and s.test_owner_id is null and not s.is_internal and not s.marked_test)::int as signups,
+          (select count(*) from users s where s.signup_campaign_id = c.id and s.signup_conversion_status = 'sent')::int as conv_sent,
+          (select count(*) from users s where s.signup_campaign_id = c.id and s.signup_conversion_status = 'rejected')::int as conv_rejected,
+          (select count(*) from users s where s.signup_campaign_id = c.id and s.signup_conversion_status = 'failed')::int as conv_failed
+        from campaigns c join users u on u.id = c.user_id
+        where u.is_internal and not u.marked_test and u.deleted_at is null and c.google_campaign_resource_name is not null
+        order by c.created_at desc
+      `)
+    ).rows;
+    const campaigns = rows.map((r) => {
+      const clicks = Number(r.clicks ?? 0);
+      const costMicros = Number(r.cost_micros ?? 0);
+      return {
+        campaignId: r.id,
+        businessName: r.business_name,
+        category: r.category,
+        label: r.label,
+        status: r.status,
+        impressions: Number(r.impressions ?? 0),
+        clicks,
+        spend: costMicros / 1e6,
+        costPerClick: clicks > 0 ? costMicros / 1e6 / clicks : null,
+        visits: Number(r.visits ?? 0),
+        signups: r.signups,
+        costPerSignup: r.signups > 0 ? costMicros / 1e6 / r.signups : null,
+        lastClickDate: r.last_click,
+        serving: servingState(r.status, r.last_click, today),
+        conversions: { sent: r.conv_sent, rejected: r.conv_rejected, failed: r.conv_failed },
+      };
+    });
+    const sum = (f: (c: (typeof campaigns)[number]) => number) => campaigns.reduce((t, c) => t + f(c), 0);
+    return {
+      generatedAt: new Date().toISOString(),
+      days,
+      currency: "USD",
+      campaigns,
+      totals: {
+        clicks: sum((c) => c.clicks),
+        spend: sum((c) => c.spend),
+        visits: sum((c) => c.visits),
+        signups: sum((c) => c.signups),
+        conversions: {
+          sent: sum((c) => c.conversions.sent),
+          rejected: sum((c) => c.conversions.rejected),
+          failed: sum((c) => c.conversions.failed),
+        },
+        stalled: campaigns.filter((c) => c.serving === "stalled").length,
+      },
     };
   });
 

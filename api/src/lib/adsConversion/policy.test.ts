@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUploadBody, conversionDateTime, gclidStillUsable, validGclid } from "./policy.js";
+import { buildUploadBody, conversionDateTime, gclidStillUsable, servingState, validGclid } from "./policy.js";
 
 describe("adsConversion policy", () => {
   it("accepts real-looking click ids and drops junk", () => {
@@ -22,5 +22,11 @@ describe("adsConversion policy", () => {
     expect(b.conversions).toHaveLength(1);
     expect(b.conversions[0].conversionAction).toBe("customers/2338938074/conversionActions/999");
     expect(b.partialFailure).toBe(true);
+  });
+  it("tells serving from stalled", () => {
+    expect(servingState("paused", "2026-12-01", "2026-12-05")).toBe("not_live");
+    expect(servingState("live", null, "2026-12-05")).toBe("no_clicks_yet");
+    expect(servingState("live", "2026-12-04", "2026-12-05")).toBe("serving");
+    expect(servingState("live", "2026-12-03", "2026-12-05")).toBe("stalled");
   });
 });
