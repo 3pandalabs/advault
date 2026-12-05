@@ -662,6 +662,7 @@ export function register(input: {
   termsVersion?: string;
   /** The ad that brought them, last 30 days (lib/adAttribution, api migration 0045). */
   adCampaignId?: string;
+  gclid?: string;
   /** Optional mobile for WhatsApp, with country code (api migration 0048). */
   phone?: string;
   whatsappOptIn?: boolean;

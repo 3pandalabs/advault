@@ -15,6 +15,8 @@ import { acceptedTermsVersion, recordTermsAcceptance } from "../lib/compliance/i
 import { TERMS_VERSION } from "../lib/compliance/texts.js";
 import { knownCampaignId } from "../lib/siteVisits/index.js";
 import { notifyNewUser } from "../lib/newUserAlert.js";
+import { reportSignupConversion } from "../lib/adsConversion/index.js";
+import { validGclid } from "../lib/adsConversion/policy.js";
 import { sendWelcomeEmail } from "../lib/customerEmails/index.js";
 import { normalizePhone } from "../lib/phone/index.js";
 import { whatsAppStateFor } from "../lib/offers/index.js";
@@ -52,6 +54,9 @@ export async function authRoutes(app: FastifyInstance) {
           // The campaign whose ad brought them (0045, lib/siteVisits): the web
           // app remembers utm_campaign for 30 days. Unknown ids are ignored.
           adCampaignId: z.string().max(64).optional(),
+          // Google click id of that ad click (0053, lib/adsConversion): reported
+          // once as a "Sign up" conversion, then cleared. Invalid ones are ignored.
+          gclid: z.string().max(220).optional(),
           // Referral program (0052, lib/referrals): the 3pl_ref cookie's
           // partner code. Unknown codes and self-referrals are ignored.
           referralCode: z.string().max(40).optional(),
@@ -69,6 +74,7 @@ export async function authRoutes(app: FastifyInstance) {
         businessCategory?: string;
         termsVersion?: string;
         adCampaignId?: string;
+        gclid?: string;
         referralCode?: string;
         phone?: string;
         whatsappOptIn?: boolean;
@@ -78,6 +84,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (rawPhone && !phone) return reply.code(400).send({ error: "invalid_phone" });
       if (body.whatsappOptIn && !phone) return reply.code(400).send({ error: "whatsapp_opt_in_needs_phone" });
       const signupCampaignId = await knownCampaignId(body.adCampaignId);
+      const signupGclid = validGclid(body.gclid);
 
       const [user] = await db
         .insert(users)
@@ -88,6 +95,8 @@ export async function authRoutes(app: FastifyInstance) {
           businessName: body.businessName,
           businessCategory: body.businessCategory,
           signupCampaignId,
+          signupGclid,
+          signupGclidAt: signupGclid ? new Date() : null,
           phone,
           whatsappOptInAt: body.whatsappOptIn && phone ? new Date() : null,
         })
@@ -104,6 +113,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (body.referralCode) {
         await attributeSignup(db, user.id, body.referralCode).catch((err) => req.log.warn({ err }, "referral attribution failed"));
       }
+      if (signupGclid) void reportSignupConversion(user.id, (m) => req.log.warn(m));
       notifyNewUser(
         {
           app: "AdVault",

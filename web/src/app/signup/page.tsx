@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { CATEGORIES } from "@/lib/audience";
 import { TERMS_VERSION } from "@/lib/compliance/texts";
-import { rememberedAdCampaignId } from "@/lib/adAttribution";
+import { rememberedAdCampaignId, rememberedGclid } from "@/lib/adAttribution";
 import { currentReferralCode } from "@/components/ReferralCapture";
 import { OptInCheckbox, PhoneFields } from "@/components/WhatsAppOptIn";
 import { WHATSAPP_UI_ENABLED } from "@/lib/whatsappUi";
@@ -65,6 +65,7 @@ export default function SignupPage() {
         ...form,
         termsVersion: TERMS_VERSION,
         adCampaignId: rememberedAdCampaignId(),
+        gclid: rememberedGclid(),
         // referralCode: the partner link that brought this browser here (3pl_ref cookie, 60 days).
         referralCode: currentReferralCode(),
         ...(phone ? { phone, whatsappOptIn } : {}),
