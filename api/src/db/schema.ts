@@ -631,6 +631,18 @@ export const campaigns = pgTable(
     metaError: text("meta_error"),
     metaDraftedAt: timestamp("meta_drafted_at", { withTimezone: true }),
     metaLaunchedAt: timestamp("meta_launched_at", { withTimezone: true }),
+    // Managed Meta flow (migration 0056). Pool account the Meta objects live in
+    // (NULL = the env account), the internal-account approval step
+    // (NULL | pending_approval | approved | rejected) and Meta's own verdict on the ad.
+    metaAdAccountId: text("meta_ad_account_id"),
+    metaApprovalStatus: text("meta_approval_status"),
+    metaApprovalReason: text("meta_approval_reason"),
+    metaApprovalRequestedAt: timestamp("meta_approval_requested_at", { withTimezone: true }),
+    metaApprovalReviewedBy: uuid("meta_approval_reviewed_by"),
+    metaApprovalReviewedAt: timestamp("meta_approval_reviewed_at", { withTimezone: true }),
+    metaEffectiveStatus: text("meta_effective_status"),
+    metaReviewFeedback: text("meta_review_feedback"),
+    metaStatusCheckedAt: timestamp("meta_status_checked_at", { withTimezone: true }),
     launchedAt: timestamp("launched_at", { withTimezone: true }),
 
     // Google's own policy review of the campaign's single ad, copied by the
@@ -1447,6 +1459,18 @@ export const campaignSiteVisits = pgTable(
   },
   (t) => [primaryKey({ columns: [t.campaignId, t.day, t.path] }), index("idx_campaign_site_visits_day").on(t.day)],
 );
+
+// Pool of Meta ad accounts the managed flow spreads campaigns over (0056).
+// Empty table = the single env account (META_ADS_AD_ACCOUNT_ID), unchanged.
+export const metaAdAccounts = pgTable("meta_ad_accounts", {
+  adAccountId: text("ad_account_id").primaryKey(),
+  pageId: text("page_id"),
+  instagramActorId: text("instagram_actor_id"),
+  status: text("status").$type<"active" | "paused" | "disabled">().notNull().default("active"),
+  dailySpendCapCents: integer("daily_spend_cap_cents").notNull().default(20000),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Meta ads performance per campaign per day (0055). Display only: Meta spend
 // for internal products is paid by 3PandaLabs and never touches a wallet.

@@ -393,6 +393,13 @@
       "when": 1795765800000,
       "tag": "0055_meta_ads",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795852200000,
+      "tag": "0056_meta_managed",
+      "breakpoints": true
     }
   ]
 }

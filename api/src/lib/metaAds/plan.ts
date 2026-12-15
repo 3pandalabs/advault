@@ -38,11 +38,18 @@ export type MetaPlanInput = {
   pageId: string;
   instagramActorId: string | null;
   apiVersion: string;
+  /** Per-campaign daily budget limits (lib/metaAds/policy.metaBudgetLimits). Absent = only Meta's own $1 floor. */
+  budgetLimits?: { minCents: number; maxCents: number };
+  /** Add the "Ad made with AdVault" line to the ad text (default true). */
+  brandingLine?: boolean;
 };
+
+export const META_BRANDING_LINE = "Ad made with AdVault";
 
 export type MetaPlanIssue =
   | "landing_url_required"
   | "budget_below_minimum"
+  | "budget_above_maximum"
   | "radius_below_housing_minimum"
   | "radius_above_maximum"
   | "audience_filters_not_supported_for_housing"
@@ -55,7 +62,8 @@ export type MetaPlanIssue =
 
 export const META_ISSUE_DETAIL: Record<MetaPlanIssue, string> = {
   landing_url_required: "Meta ads need a website to send people to. Add the campaign's website first.",
-  budget_below_minimum: "Meta needs a daily budget of at least $1.00.",
+  budget_below_minimum: "The daily budget is below the minimum allowed for Meta ads. Raise it.",
+  budget_above_maximum: "The daily budget is above the maximum allowed for Meta ads. Lower it.",
   radius_below_housing_minimum:
     "Housing ads on Meta need a radius of at least 15 miles around the address (Meta's housing minimum). Raise the radius.",
   radius_above_maximum: "Meta allows a radius of at most 50 miles.",
@@ -106,7 +114,9 @@ export function metaPlanIssues(i: MetaPlanInput): MetaPlanIssue[] {
   }
   if (!i.landingUrl) out.push("landing_url_required");
   if (i.currencyCode !== "USD") out.push("currency_unsupported");
-  if (i.dailyBudgetCents < META_MIN_DAILY_BUDGET_MINOR) out.push("budget_below_minimum");
+  const minBudget = Math.max(META_MIN_DAILY_BUDGET_MINOR, i.budgetLimits?.minCents ?? 0);
+  if (i.dailyBudgetCents < minBudget) out.push("budget_below_minimum");
+  if (i.budgetLimits && i.dailyBudgetCents > i.budgetLimits.maxCents) out.push("budget_above_maximum");
   const usesRadius = housing || !(i.targetZipCodes && i.targetZipCodes.length > 0);
   if (usesRadius) {
     if (!i.targetAddress && !out.includes("listing_address_required")) out.push("targeting_not_defined");
@@ -173,6 +183,22 @@ export type MetaPlan = {
 };
 
 
+/** The business name leads the text (the ad runs from AdVault's Page, so the name must be in the ad itself). */
+export function leadWithName(text: string, businessName: string): string {
+  const t = text.trim();
+  const name = businessName.trim();
+  if (!name) return t;
+  if (!t) return name;
+  return t.toLowerCase().startsWith(name.toLowerCase()) ? t : `${name}: ${t}`;
+}
+
+/** Primary text: name first, then the copy, then the small "Ad made with AdVault" line. Max 500. */
+export function buildPrimaryText(i: Pick<MetaPlanInput, "message" | "businessName" | "brandingLine">): string {
+  const line = i.brandingLine === false ? "" : `\n\n${META_BRANDING_LINE}`;
+  const body = leadWithName(i.message ?? i.businessName, i.businessName);
+  return body.slice(0, 500 - line.length) + line;
+}
+
 function suffix(id: string): string {
   return id.slice(0, 8);
 }
@@ -206,8 +232,8 @@ export function buildMetaPlan(i: MetaPlanInput): MetaPlan {
   };
   if (i.endsOn) adSet.end_time = `${i.endsOn}T23:59:59+0000`;
 
-  const message = (i.message ?? `${i.businessName}`).slice(0, 500);
-  const title = (i.headline ?? i.businessName).slice(0, 100);
+  const message = buildPrimaryText(i);
+  const title = leadWithName(i.headline ?? i.businessName, i.businessName).slice(0, 100);
   const igField = major >= 22 ? "instagram_user_id" : "instagram_actor_id";
 
   return {

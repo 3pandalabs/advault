@@ -6,19 +6,27 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 export type AdPlatform = "youtube" | "meta" | "both";
 
-/** True only when the API says THIS caller may use Meta ads (admin, or an internal account in internal mode). Customers: always false. */
-export function useMetaAdsEnabled(): boolean {
-  const [on, setOn] = useState(false);
+/**
+ * What the API says THIS caller may do with Meta ads: enabled for an admin, or
+ * an internal account in internal mode; admin = may validate / create / go live
+ * (everyone else sends for approval). Ordinary customers: always disabled.
+ */
+export function useMetaAdsAccess(): { enabled: boolean; admin: boolean } {
+  const [a, setA] = useState({ enabled: false, admin: false });
   useEffect(() => {
     let alive = true;
     metaAdsStatus()
-      .then((s) => alive && setOn(s.enabled === true && s.allowed !== false))
+      .then((s) => alive && setA({ enabled: s.enabled === true && s.allowed !== false, admin: s.admin === true }))
       .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, []);
-  return on;
+  return a;
+}
+
+export function useMetaAdsEnabled(): boolean {
+  return useMetaAdsAccess().enabled;
 }
 
 const OPTIONS: { value: AdPlatform; label: string }[] = [
@@ -27,7 +35,7 @@ const OPTIONS: { value: AdPlatform; label: string }[] = [
   { value: "both", label: "Both" },
 ];
 
-/** Admin-only "Platform" choice. Renders nothing unless Meta ads are on for this admin. */
+/** "Platform" choice. Renders nothing unless Meta ads are on for this admin or internal account. */
 export function MetaPlatformPicker({
   value,
   onChange,
@@ -39,10 +47,11 @@ export function MetaPlatformPicker({
   if (!enabled) return null;
   return (
     <Card className="mb-4">
-      <CardTitle>Platform (admin)</CardTitle>
+      <CardTitle>Platform</CardTitle>
       <CardDescription>
-        Facebook and Instagram ads are created paused and paid by 3PandaLabs. You turn them on from the
-        campaign page after checking them.
+        Facebook &amp; Instagram ads run from AdVault&apos;s own Page and Instagram account, with your business
+        name in the video and text. You don&apos;t connect an ad account and no balance is needed for our own
+        products. Send the ad for approval from the campaign page.
       </CardDescription>
       <div className="mt-3 flex flex-wrap gap-2">
         {OPTIONS.map((o) => (
