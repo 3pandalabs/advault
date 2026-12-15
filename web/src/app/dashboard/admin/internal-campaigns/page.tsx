@@ -73,7 +73,7 @@ function ApprovalQueue() {
                 </CardTitle>
                 <CardDescription>
                   {a.owner} &middot; {a.businessName} &middot; {formatMoney(a.dailyBudgetCents, a.currencyCode)} a day
-                  {a.requestedAt ? ` · sent ${formatDate(a.requestedAt)}` : ""}
+                  {a.requestedAt ? ` Â· sent ${formatDate(a.requestedAt)}` : ""}
                 </CardDescription>
                 {a.approvalStatus === "approved" && (
                   <p className="mt-1 text-sm text-amber-200">Approved, but the draft is not created yet{a.metaError ? `: ${a.metaError}` : "."}</p>
