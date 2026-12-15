@@ -69,7 +69,7 @@ describe("metaPlanIssues", () => {
 describe("buildMetaPlan", () => {
   it("creates everything PAUSED with a traffic objective", () => {
     const p = buildMetaPlan(base);
-    expect(p.campaign).toMatchObject({ objective: "OUTCOME_TRAFFIC", status: "PAUSED", special_ad_categories: [] });
+    expect(p.campaign).toMatchObject({ objective: "OUTCOME_TRAFFIC", status: "PAUSED", special_ad_categories: [], is_adset_budget_sharing_enabled: false });
     expect(p.adSet).toMatchObject({ status: "PAUSED", daily_budget: 1500, end_time: "2026-12-31T23:59:59+0000" });
     expect(p.buildAd({ adSetId: "1", creativeId: "2" })).toMatchObject({ status: "PAUSED", adset_id: "1" });
   });
