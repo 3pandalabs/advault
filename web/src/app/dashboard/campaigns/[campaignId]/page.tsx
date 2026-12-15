@@ -39,6 +39,7 @@ import { SquareLogo } from "./square-logo";
 import { VideoUpload } from "./video-upload";
 import { AttestationChecks, useAttestation } from "@/components/AttestationChecks";
 import { ResultsCard } from "./results-card";
+import { MetaAdsCard } from "./meta-card";
 import { AudienceCard } from "./audience-card";
 import { ScheduleCard } from "./schedule-card";
 import { BudgetEditor } from "./budget-editor";
@@ -1313,6 +1314,9 @@ export default function CampaignDetailPage({
           </>
         )}
       </Card>
+
+      {/* Facebook + Instagram: admin only (the card also hides itself unless the API says Meta ads are on). */}
+      {isAdmin && <MetaAdsCard campaign={campaign} />}
 
       {/* Only once Google has the campaign — before launch there is nothing
           to report, and an all-zero card would read as "your ad isn't working". */}

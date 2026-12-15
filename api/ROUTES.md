@@ -444,6 +444,23 @@ The campaign is created **PAUSED** at Google. The response's `note` says so, and
 `zipCodesRequested`/`zipCodesTargeted` report how many ZIPs Google actually
 recognised.
 
+## Meta ads (admin-only, internal products; `lib/metaAds`, migration 0055)
+
+Off unless `META_ADS_MODE=admin`. Order of checks: signed in, `users.role =
+admin` in the database, flag (403 `meta_ads_not_enabled`), credentials (503
+`meta_ads_not_configured`), campaign owned by an internal account, an admin or
+the caller (else 404). Everything is created PAUSED; spend is internal (no
+wallet, no plan billing); `campaigns.status` is never touched.
+
+- `GET /meta-ads/status` -> `{enabled, configured?}` (true only for an admin with the flag on).
+- `GET /campaigns/:id/meta` -> status, Meta ids, last 30 days of insights.
+- `POST /campaigns/:id/meta/validate` -> dry run, creates nothing (local payload checks + account read + Meta `validate_only` on the campaign).
+- `POST /campaigns/:id/meta/draft` -> uploads the MP4, creates the paused campaign, ad set, creative, ad. 409 `meta_already_drafted`; resumes after a failure; 202 `meta_video_processing` = retry shortly.
+- `POST /campaigns/:id/meta/go-live` body `{confirm: true}` -> activates a draft.
+- `POST /campaigns/:id/meta/pause`.
+
+Housing: `special_ad_categories=[HOUSING]`, no age/gender/ZIP, radius 15-50 miles around the target address.
+
 ## Error shape
 
 `{ "error": "<code>" }`, plus `details` on a Zod validation failure and `detail`

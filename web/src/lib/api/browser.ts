@@ -1133,6 +1133,46 @@ export function launchCampaign(campaignId: string, adAccountId: string, attestat
   });
 }
 
+// Meta (Facebook + Instagram) ads: ADMIN-ONLY, internal products, off unless the
+// API has META_ADS_MODE=admin (api/src/lib/metaAds). Customers never see these.
+export type MetaIssue = { code: string; detail: string };
+export type MetaValidation = {
+  ok: boolean;
+  issues: MetaIssue[];
+  housing: boolean;
+  hasVideo: boolean;
+  metaCheck: "passed" | "skipped" | "failed";
+  metaDetail?: string;
+};
+export type MetaCampaignState = {
+  campaignId: string;
+  status: "drafting" | "paused" | "live" | "failed" | null;
+  ids: { campaign: string | null; adSet: string | null; ad: string | null };
+  error: string | null;
+  launchedAt: string | null;
+  billing: "internal";
+  metrics: {
+    totals: { impressions: number; reach: number; linkClicks: number; spendMicros: number };
+    days: { date: string; impressions: number; reach: number; linkClicks: number; spendMicros: number }[];
+  };
+};
+
+export const metaAdsStatus = () =>
+  api<{ enabled: boolean; configured?: boolean }>("/meta-ads/status");
+export const getCampaignMeta = (campaignId: string) =>
+  api<MetaCampaignState>(`/campaigns/${campaignId}/meta`);
+export const validateCampaignMeta = (campaignId: string) =>
+  api<MetaValidation>(`/campaigns/${campaignId}/meta/validate`, { method: "POST" });
+export const draftCampaignMeta = (campaignId: string) =>
+  api<{ status: string }>(`/campaigns/${campaignId}/meta/draft`, { method: "POST" });
+export const goLiveCampaignMeta = (campaignId: string) =>
+  api<{ status: string }>(`/campaigns/${campaignId}/meta/go-live`, {
+    method: "POST",
+    body: JSON.stringify({ confirm: true }),
+  });
+export const pauseCampaignMeta = (campaignId: string) =>
+  api<{ status: string }>(`/campaigns/${campaignId}/meta/pause`, { method: "POST" });
+
 export const retryCreative = (creativeId: string) =>
   api<{ ok: true }>(`/creatives/${creativeId}/retry`, { method: "POST" });
 

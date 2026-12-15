@@ -35,6 +35,7 @@ import { startSiteOfferSweep } from "./lib/siteOffer/index.js";
 import { startWebsiteSweep } from "./lib/websiteFee/index.js";
 import { startSiteVideoSweep } from "./lib/siteVideo/index.js";
 import { launchRoutes } from "./routes/launch.js";
+import { metaAdsRoutes } from "./routes/metaAds.js";
 import { campaignRunStateRoutes } from "./routes/campaignRunState.js";
 import { startPlanBillingSweep } from "./lib/planBilling/index.js";
 import { metricsRoutes } from "./routes/metrics.js";
@@ -188,6 +189,8 @@ await app.register(placeRoutes);
 // is deliberate — see routes/launch.ts.
 await app.register(youtubeRoutes);
 await app.register(launchRoutes);
+// Meta (Facebook + Instagram) ads, admin-only and off unless META_ADS_MODE=admin.
+await app.register(metaAdsRoutes);
 await app.register(campaignRunStateRoutes);
 await app.register(metricsRoutes);
 
