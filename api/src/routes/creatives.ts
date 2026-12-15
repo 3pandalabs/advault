@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import { assets, campaigns, creatives } from "../db/schema.js";
-import { loadOwnedCampaign, loadOwnedCreative } from "../lib/ownership.js";
+import { loadCampaignForViewer, loadOwnedCampaign, loadOwnedCreative } from "../lib/ownership.js";
 import { generateForCampaign } from "../lib/creatives/generate.js";
 import { assetKeysFor, passComplianceGate, recordAttestation, reevaluateCompliance } from "../lib/compliance/index.js";
 import { takenDownRefusal } from "../lib/compliance/policy.js";
@@ -172,7 +172,7 @@ export async function creativeRoutes(app: FastifyInstance) {
     { schema: { params: z.object({ campaignId: z.string().uuid() }) } },
     async (req, reply) => {
       const { campaignId } = req.params as { campaignId: string };
-      if (!(await loadOwnedCampaign(campaignId, req.userId!, reply))) return;
+      if (!(await loadCampaignForViewer(campaignId, req.userId!, reply))) return;
       return db.select().from(creatives).where(and(eq(creatives.campaignId, campaignId), isNull(creatives.offerChangeId)));
     },
   );
@@ -349,7 +349,7 @@ export async function creativeRoutes(app: FastifyInstance) {
       const { key } = req.body as { key: string };
       const campaignId = campaignIdForCreativeKey(key);
       if (!campaignId) return reply.code(400).send({ error: "invalid_key" });
-      if (!(await loadOwnedCampaign(campaignId, req.userId!, reply))) return;
+      if (!(await loadCampaignForViewer(campaignId, req.userId!, reply))) return;
 
       return { url: await presignDownload(key) };
     },

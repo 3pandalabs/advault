@@ -1,20 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getMe, metaAdsStatus } from "@/lib/api/browser";
-import { actsAsAdmin } from "@/lib/testMode";
+import { metaAdsStatus } from "@/lib/api/browser";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 
 export type AdPlatform = "youtube" | "meta" | "both";
 
-/** True only for an admin while the API has Meta ads switched on. Customers: always false. */
+/** True only when the API says THIS caller may use Meta ads (admin, or an internal account in internal mode). Customers: always false. */
 export function useMetaAdsEnabled(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     let alive = true;
-    getMe()
-      .then((me) => (actsAsAdmin(me) ? metaAdsStatus() : { enabled: false }))
-      .then((s) => alive && setOn(s.enabled === true))
+    metaAdsStatus()
+      .then((s) => alive && setOn(s.enabled === true && s.allowed !== false))
       .catch(() => undefined);
     return () => {
       alive = false;

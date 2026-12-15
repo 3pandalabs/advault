@@ -544,11 +544,16 @@ export default function CampaignDetailPage({
   const launchedForCustomer = launchedAccount?.billingMode === "platform";
   // Does the AdVault ad budget (wallet) pay for this campaign? Platform
   // billing only; before an account exists, the managed path is the default.
-  const usesWallet = launchedAccount
-    ? launchedAccount.billingMode === "platform"
-    : activeAccounts.length > 0
-      ? activeAccounts.some((a) => a.billingMode === "platform")
-      : Boolean(adAccounts?.managedOffered);
+  // An admin viewing an internal account's campaign (api internalView): the
+  // page is read-only except the Facebook & Instagram card.
+  const readOnly = Boolean(campaign.internalView);
+  const usesWallet = readOnly
+    ? false
+    : launchedAccount
+      ? launchedAccount.billingMode === "platform"
+      : activeAccounts.length > 0
+        ? activeAccounts.some((a) => a.billingMode === "platform")
+        : Boolean(adAccounts?.managedOffered);
 
   return (
     <div>
@@ -567,6 +572,16 @@ export default function CampaignDetailPage({
         </Badge>
       </div>
 
+      {campaign.internalView && (
+        <p
+          role="note"
+          className="mb-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100"
+        >
+          You are viewing an internal account&apos;s campaign: {campaign.internalView.ownerLabel}. Changes here are
+          read-only except Facebook &amp; Instagram.
+        </p>
+      )}
+
       {error && (
         <p className="mb-4 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-200">
           {error}
@@ -575,7 +590,7 @@ export default function CampaignDetailPage({
       {usesWallet && <BudgetBanner wallet={wallet} campaignId={campaign.id} href="#ad-budget" />}
 
       {/* Before launch only: fix the category or area, or delete the draft. */}
-      {!campaign.googleCampaignResourceName && campaign.complianceStatus !== "taken_down" && (
+      {!readOnly && !campaign.googleCampaignResourceName && campaign.complianceStatus !== "taken_down" && (
         <DetailsCard
           campaign={campaign}
           locked={Boolean(newAd?.order) || campaign.creatives.some((c) => c.kind !== "upload")}
@@ -631,7 +646,7 @@ export default function CampaignDetailPage({
         </Card>
       )}
 
-      {newAd?.required && campaign.creatives.length === 0 && (
+      {!readOnly && newAd?.required && campaign.creatives.length === 0 && (
         <Card className="mb-4">
           {orderStatus === "pending" ? (
             <CardDescription>Waiting for your {newAd.display} payment to confirm…</CardDescription>
@@ -693,7 +708,7 @@ export default function CampaignDetailPage({
         // "Make it again": only for an AdVault-made ad that is finished, not live.
         const made = campaign.creatives.filter((c) => c.kind !== "upload");
         const busyRendering = made.some((c) => c.renderStatus === "queued" || c.renderStatus === "rendering");
-        if (campaign.status === "live" || made.length === 0 || busyRendering || !newAd || showWriting) return null;
+        if (readOnly || campaign.status === "live" || made.length === 0 || busyRendering || !newAd || showWriting) return null;
         const left = newAd.redosLeft;
         const metered = newAd.required;
         const canRedo = !metered || (left ?? 0) > 0;
@@ -844,13 +859,13 @@ export default function CampaignDetailPage({
             {creative.renderStatus === "failed" && (
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <p className="text-sm text-red-300">{creative.renderError ?? "Rendering failed."}</p>
-                <Button
+                {!readOnly && <Button
                   variant="outline"
                   size="sm"
                   onClick={() => retryCreative(creative.id).then(refresh)}
                 >
                   Try again
-                </Button>
+                </Button>}
               </div>
             )}
 
@@ -871,13 +886,13 @@ export default function CampaignDetailPage({
                     ? `Could not publish to YouTube: ${creative.youtubeUploadError}`
                     : "Could not publish this ad to YouTube, so it cannot run yet."}
                 </p>
-                <Button
+                {!readOnly && <Button
                   variant="outline"
                   size="sm"
                   onClick={() => retryYouTubeUpload(creative.id).then(refresh)}
                 >
                   Publish again
-                </Button>
+                </Button>}
               </div>
             )}
 
@@ -890,7 +905,8 @@ export default function CampaignDetailPage({
               </p>
             )}
 
-            {creative.kind === "upload" &&
+            {!readOnly &&
+              creative.kind === "upload" &&
               !creative.googleAdResourceName &&
               !campaign.googleCampaignResourceName &&
               creative.youtubeUploadStatus !== "uploading" && (
@@ -930,7 +946,7 @@ export default function CampaignDetailPage({
           the copy in that shape). Hidden once launched, once a paid ad order
           exists, or once AdVault made a video. Remove one to replace it. */}
       {(() => {
-        if (!(isAdmin || isInternal) || campaign.googleCampaignResourceName || newAd?.order) return null;
+        if (readOnly || !(isAdmin || isInternal) || campaign.googleCampaignResourceName || newAd?.order) return null;
         if (campaign.creatives.some((c) => c.kind !== "upload")) return null;
         const own = new Set(
           campaign.creatives.filter((c) => c.renderInfo?.engine !== "reformat").map((c) => c.aspectRatio),
@@ -953,7 +969,7 @@ export default function CampaignDetailPage({
         );
       })()}
 
-      {newAd && !newAd.required && newAd.siteOffer && (
+      {!readOnly && newAd && !newAd.required && newAd.siteOffer && (
         <Card className="mb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -982,7 +998,7 @@ export default function CampaignDetailPage({
       )}
 
       {/* "Change my offer" (api lib/offerSwap): launched campaigns only. */}
-      {campaign.googleCampaignResourceName && (campaign.status === "live" || campaign.status === "paused") ? (
+      {readOnly ? null : campaign.googleCampaignResourceName && (campaign.status === "live" || campaign.status === "paused") ? (
         <ChangeOfferCard campaign={campaign} />
       ) : (
         // Not launched yet: the optional WhatsApp number (the Change my offer
@@ -991,36 +1007,42 @@ export default function CampaignDetailPage({
       )}
 
       {/* Seasonal calendar (lib/categories/seasons): only when a season is near. */}
-      <SeasonCard
-        campaign={campaign}
-        onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
-      />
+      {!readOnly && (
+        <SeasonCard
+          campaign={campaign}
+          onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
+        />
+      )}
 
-      <WebsiteCard
-        campaign={campaign}
-        ownVideoOnly={campaign.creatives.length > 0 && campaign.creatives.every((c) => c.kind === "upload")}
-        onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
-        siteOfferRev={siteOfferRev}
-      />
+      {!readOnly && (
+        <WebsiteCard
+          campaign={campaign}
+          ownVideoOnly={campaign.creatives.length > 0 && campaign.creatives.every((c) => c.kind === "upload")}
+          onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
+          siteOfferRev={siteOfferRev}
+        />
+      )}
 
       {/* The wizard's filters are parked for MVP2; the card still shows for a
           campaign that has filters, and for any launched campaign, whose
           audience can now be changed at Google (PUT /campaigns/:id/targeting). */}
-      {(AUDIENCE_FILTERS_ENABLED || campaign.audienceFilters || campaign.googleCampaignResourceName) && (
+      {!readOnly && (AUDIENCE_FILTERS_ENABLED || campaign.audienceFilters || campaign.googleCampaignResourceName) && (
         <AudienceCard
           campaign={campaign}
           onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
         />
       )}
 
-      <ScheduleCard
-        campaign={campaign}
-        onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
-      />
+      {!readOnly && (
+        <ScheduleCard
+          campaign={campaign}
+          onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
+        />
+      )}
 
       {usesWallet && <AdBudgetCard campaign={campaign} wallet={wallet} />}
 
-      {planPrompt && (
+      {!readOnly && planPrompt && (
         <Card id="plan-choice" className="mt-2 mb-4 scroll-mt-6 border-amber-400/30">
           <CardTitle>How should your ad run?</CardTitle>
           <div className="mt-3 space-y-2" role="radiogroup" aria-label="How should your ad run?">
@@ -1111,6 +1133,7 @@ export default function CampaignDetailPage({
         </Card>
       )}
 
+      {!readOnly && (
       <Card className="mt-2 mb-4">
         <CardTitle>Launch</CardTitle>
         {campaign.googleCampaignResourceName ? (
@@ -1314,9 +1337,10 @@ export default function CampaignDetailPage({
           </>
         )}
       </Card>
+      )}
 
-      {/* Facebook + Instagram: admin only (the card also hides itself unless the API says Meta ads are on). */}
-      {isAdmin && <MetaAdsCard campaign={campaign} />}
+      {/* Facebook + Instagram: the card hides itself unless the API says this caller may use Meta ads (admin, or internal account in internal mode). */}
+      <MetaAdsCard campaign={campaign} />
 
       {/* Only once Google has the campaign — before launch there is nothing
           to report, and an all-zero card would read as "your ad isn't working". */}
@@ -1330,6 +1354,7 @@ export default function CampaignDetailPage({
       {/* The inputs that shape an ad: the wizard asks them before the first ad,
           so here they are for the NEXT one, out of the way. Open when there is
           no ad yet (none made, or every render failed). SeasonCard stays up top. */}
+      {!readOnly && (
       <details
         open={!campaign.creatives.some((c) => c.renderStatus !== "failed")}
         className="group mt-6 rounded-2xl border border-white/10 bg-white/[0.03]"
@@ -1362,6 +1387,7 @@ export default function CampaignDetailPage({
           <BeforeAfterCard campaign={campaign} />
         </div>
       </details>
+      )}
     </div>
   );
 }

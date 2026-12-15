@@ -173,7 +173,7 @@ describe("gating", () => {
 
   it("status is enabled only for admins", async () => {
     enable();
-    expect((await call("GET", "/meta-ads/status", admin())).json()).toEqual({ enabled: true, configured: true });
+    expect((await call("GET", "/meta-ads/status", admin())).json()).toEqual({ enabled: true, mode: "admin", allowed: true, configured: true });
     expect((await call("GET", "/meta-ads/status", sign({ sub: customerId, role: "advertiser" }))).json()).toEqual({ enabled: false });
   });
 
@@ -266,5 +266,55 @@ describe("draft, go-live, pause", () => {
     const res = await call("POST", `/campaigns/${id}/meta/draft`, admin());
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toBe("meta_validation_failed");
+  });
+});
+
+describe("internal accounts (META_ADS_MODE=internal)", () => {
+  const internalUser = () => sign({ sub: internalId, role: "advertiser" });
+  const setMode = (m: string) => {
+    enable();
+    process.env.META_ADS_MODE = m;
+  };
+
+  it("an internal non-admin may use Meta on their OWN campaign only in internal mode", async () => {
+    vi.stubGlobal("fetch", metaFetch());
+    const own = await newCampaign(internalId);
+    setMode("internal");
+    expect((await call("GET", "/meta-ads/status", internalUser())).json()).toEqual({ enabled: true, mode: "internal", allowed: true, configured: true });
+    expect((await call("GET", `/campaigns/${own}/meta`, internalUser())).statusCode).toBe(200);
+    expect((await call("POST", `/campaigns/${own}/meta/validate`, internalUser())).statusCode).toBe(200);
+    // not someone else's, not an admin's, not a customer's
+    const customers = await newCampaign(customerId);
+    const adminsOwn = await newCampaign(adminId);
+    expect((await call("GET", `/campaigns/${customers}/meta`, internalUser())).statusCode).toBe(404);
+    expect((await call("POST", `/campaigns/${adminsOwn}/meta/validate`, internalUser())).statusCode).toBe(404);
+  });
+
+  it("is refused in admin mode and when off", async () => {
+    const own = await newCampaign(internalId);
+    setMode("admin");
+    expect((await call("GET", `/campaigns/${own}/meta`, internalUser())).statusCode).toBe(403);
+    expect((await call("GET", "/meta-ads/status", internalUser())).json()).toEqual({ enabled: false });
+    setMode("off");
+    expect((await call("GET", `/campaigns/${own}/meta`, internalUser())).statusCode).toBe(403);
+  });
+
+  it("a customer is always refused, and an un-marked internal account is refused", async () => {
+    const own = await newCampaign(customerId);
+    setMode("internal");
+    expect((await call("GET", `/campaigns/${own}/meta`, sign({ sub: customerId, role: "advertiser" }))).statusCode).toBe(403);
+    const other = await newUser("was-internal@x.test", "advertiser", true);
+    const c = await newCampaign(other);
+    expect((await call("GET", `/campaigns/${c}/meta`, sign({ sub: other, role: "advertiser" }))).statusCode).toBe(200);
+    await pg.query(`update users set is_internal = false where id = $1`, [other]);
+    expect((await call("GET", `/campaigns/${c}/meta`, sign({ sub: other, role: "advertiser" }))).statusCode).toBe(403);
+  });
+
+  it("admin reach is unchanged in internal mode", async () => {
+    setMode("internal");
+    const c = await newCampaign(internalId);
+    expect((await call("GET", `/campaigns/${c}/meta`, admin())).statusCode).toBe(200);
+    const cust = await newCampaign(customerId);
+    expect((await call("GET", `/campaigns/${cust}/meta`, admin())).statusCode).toBe(404);
   });
 });

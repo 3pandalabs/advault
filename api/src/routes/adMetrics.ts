@@ -8,7 +8,7 @@ import { requireAuth } from "../auth/plugin.js";
 import { allCampaignMetrics, campaignMetrics, ownerCampaignStats } from "../lib/adMetrics/index.js";
 import { loadResults } from "../lib/adMetrics/results.js";
 import { clampRangeDays, isoDaysAgo } from "../lib/adMetrics/policy.js";
-import { loadOwnedCampaign } from "../lib/ownership.js";
+import { loadCampaignForViewer } from "../lib/ownership.js";
 import { campaignLeadCounts } from "../lib/leads/index.js";
 import type { Db } from "../lib/sharedAccount/index.js";
 import type { Currency } from "../lib/pricing/index.js";
@@ -38,7 +38,7 @@ export async function adMetricsRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const { campaignId } = req.params as { campaignId: string };
       const days = clampRangeDays((req.query as { days?: number }).days);
-      const campaign = await loadOwnedCampaign(campaignId, req.userId!, reply);
+      const campaign = await loadCampaignForViewer(campaignId, req.userId!, reply);
       if (!campaign) return;
 
       const since = isoDaysAgo(days - 1);
@@ -66,7 +66,7 @@ export async function adMetricsRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const { campaignId } = req.params as { campaignId: string };
       const { range } = req.query as { range: "7d" | "30d" | "all" };
-      const campaign = await loadOwnedCampaign(campaignId, req.userId!, reply);
+      const campaign = await loadCampaignForViewer(campaignId, req.userId!, reply);
       if (!campaign) return;
       if (!campaign.googleCampaignResourceName) return { campaignId, launched: false, range };
       // "Leads from your website" (lib/leads): quote / call-back / booking

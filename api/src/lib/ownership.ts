@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { FastifyReply } from "fastify";
 import { db } from "../db/index.js";
-import { adAccounts, assets, campaigns, creatives } from "../db/schema.js";
+import { adAccounts, assets, campaigns, creatives, users } from "../db/schema.js";
 
 // Every "does this user own this row" check funnels through here, so the answer
 // to "can route X reach row Y" is one grep rather than a reading of every
@@ -22,6 +22,39 @@ export async function loadOwnedCampaign(campaignId: string, userId: string, repl
     return null;
   }
   return row;
+}
+
+/**
+ * READ-ONLY viewer check for the campaign page. Returns the campaign for:
+ *  - its owner (exactly as loadOwnedCampaign), or
+ *  - an admin viewing a campaign whose owner is an INTERNAL account
+ *    (users.is_internal): our own AdVault / RsvpVault / SiteVault / ... logins.
+ * The admin role is re-read from the database (a just-demoted admin, whose
+ * access token still says "admin", is refused), and an admin in "test as
+ * customer" mode is treated as a customer. Everyone else gets the same 404 as
+ * a missing row. Use ONLY on GET routes; every write stays on
+ * loadOwnedCampaign (the Meta routes have their own admin check).
+ */
+export async function loadCampaignForViewer(campaignId: string, viewerId: string, reply: FastifyReply) {
+  const [row] = await db
+    .select({ campaign: campaigns, ownerInternal: users.isInternal })
+    .from(campaigns)
+    .innerJoin(users, eq(users.id, campaigns.userId))
+    .where(eq(campaigns.id, campaignId))
+    .limit(1);
+  if (row) {
+    if (row.campaign.userId === viewerId) return row.campaign;
+    if (row.ownerInternal) {
+      const [me] = await db
+        .select({ role: users.role, deletedAt: users.deletedAt, testAsCustomer: users.testAsCustomer })
+        .from(users)
+        .where(eq(users.id, viewerId))
+        .limit(1);
+      if (me && me.role === "admin" && !me.deletedAt && !me.testAsCustomer) return row.campaign;
+    }
+  }
+  reply.code(404).send({ error: "not_found" });
+  return null;
 }
 
 export async function loadOwnedAsset(assetId: string, userId: string, reply: FastifyReply) {

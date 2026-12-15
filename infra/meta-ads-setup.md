@@ -1,6 +1,6 @@
 # Meta (Facebook + Instagram) ads setup
 
-Admin-only ads for 3PandaLabs' own products. Code: `api/src/lib/metaAds`,
+Ads for 3PandaLabs' own products (admins; with `META_ADS_MODE=internal` also our own `is_internal` accounts, on their own campaigns only; never customers). Code: `api/src/lib/metaAds`,
 routes `api/src/routes/metaAds.ts`, migration 0055. Off until you finish this.
 
 Known (non-secret) values: ad account `1171951011894209`, AdVault Facebook Page
@@ -47,5 +47,5 @@ gender or ZIP targeting. Validate says so plainly.
 
 ## Turn it off
 
-Set `META_ADS_MODE=off` (or remove it) and redeploy. Existing Meta campaigns
+`META_ADS_MODE` is `off` (default), `admin` or `internal`. To turn it off, set `META_ADS_MODE=off` (or remove it) and redeploy. Existing Meta campaigns
 keep running at Meta: pause them from the campaign card first, or in Ads Manager.
