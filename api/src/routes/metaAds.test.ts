@@ -98,8 +98,9 @@ beforeAll(async () => {
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) {
     await pg.exec(readFileSync(join(dir, f), "utf8").replaceAll("--> statement-breakpoint", ""));
   }
-  // 0055 is additive and idempotent: a second run must be a no-op.
+  // 0055 and 0056 are additive and idempotent: a second run must be a no-op.
   await pg.exec(readFileSync(join(dir, "0055_meta_ads.sql"), "utf8"));
+  await pg.exec(readFileSync(join(dir, "0056_meta_managed.sql"), "utf8"));
   holder.db = drizzle(pg, { schema });
   adminId = await newUser("admin@x.test", "admin");
   customerId = await newUser("shop@x.test", "advertiser");
@@ -173,7 +174,7 @@ describe("gating", () => {
 
   it("status is enabled only for admins", async () => {
     enable();
-    expect((await call("GET", "/meta-ads/status", admin())).json()).toEqual({ enabled: true, mode: "admin", allowed: true, configured: true });
+    expect((await call("GET", "/meta-ads/status", admin())).json()).toEqual({ enabled: true, mode: "admin", allowed: true, admin: true, configured: true });
     expect((await call("GET", "/meta-ads/status", sign({ sub: customerId, role: "advertiser" }))).json()).toEqual({ enabled: false });
   });
 
@@ -280,14 +281,15 @@ describe("internal accounts (META_ADS_MODE=internal)", () => {
     vi.stubGlobal("fetch", metaFetch());
     const own = await newCampaign(internalId);
     setMode("internal");
-    expect((await call("GET", "/meta-ads/status", internalUser())).json()).toEqual({ enabled: true, mode: "internal", allowed: true, configured: true });
+    expect((await call("GET", "/meta-ads/status", internalUser())).json()).toEqual({ enabled: true, mode: "internal", allowed: true, admin: false, configured: true });
     expect((await call("GET", `/campaigns/${own}/meta`, internalUser())).statusCode).toBe(200);
-    expect((await call("POST", `/campaigns/${own}/meta/validate`, internalUser())).statusCode).toBe(200);
+    // Admin tooling is refused to internal viewers; they send for approval instead.
+    expect((await call("POST", `/campaigns/${own}/meta/validate`, internalUser())).statusCode).toBe(403);
     // not someone else's, not an admin's, not a customer's
     const customers = await newCampaign(customerId);
     const adminsOwn = await newCampaign(adminId);
     expect((await call("GET", `/campaigns/${customers}/meta`, internalUser())).statusCode).toBe(404);
-    expect((await call("POST", `/campaigns/${adminsOwn}/meta/validate`, internalUser())).statusCode).toBe(404);
+    expect((await call("GET", `/campaigns/${adminsOwn}/meta`, internalUser())).statusCode).toBe(404);
   });
 
   it("is refused in admin mode and when off", async () => {

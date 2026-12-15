@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db/index.js";
-import { campaigns, creatives } from "../../db/schema.js";
+import { campaigns, creatives, users } from "../../db/schema.js";
 import { getObjectBytes } from "../../plugins/r2.js";
 import { runEndDate } from "../pricing/index.js";
 import {
@@ -10,7 +10,10 @@ import {
   metaUploadVideo,
   metaVideoState,
 } from "./client.js";
+import { assertWithinAccountCap, resolveMetaConfig } from "./accounts.js";
 import type { MetaAdsConfig } from "./env.js";
+import { MetaLaunchError, friendlyMetaError } from "./errors.js";
+import { brandingLineEnabled, categoryPolicy, metaBudgetLimits, metaOwnerTier, type OwnerTier } from "./policy.js";
 import {
   META_ISSUE_DETAIL,
   buildMetaPlan,
@@ -28,15 +31,18 @@ type CampaignRow = typeof campaigns.$inferSelect;
 
 export type MetaStatus = "drafting" | "paused" | "live" | "failed";
 
-export class MetaLaunchError extends Error {
-  constructor(
-    readonly code: string,
-    readonly detail?: string,
-    readonly status = 409,
-    readonly extra?: Record<string, unknown>,
-  ) {
-    super(code);
-  }
+export { MetaLaunchError };
+
+/** admin | internal | customer, from the campaign OWNER (not the caller). */
+export async function ownerTierOf(userId: string): Promise<OwnerTier> {
+  const [o] = await db.select({ role: users.role, isInternal: users.isInternal }).from(users).where(eq(users.id, userId)).limit(1);
+  return o ? metaOwnerTier(o) : "customer";
+}
+
+/** Throws unless the campaign's owner may use Meta and its category is allowed. */
+export async function assertCategoryAllowed(campaign: CampaignRow): Promise<void> {
+  const p = categoryPolicy(await ownerTierOf(campaign.userId), campaign.businessCategory);
+  if (!p.ok) throw new MetaLaunchError(p.code, p.detail, 403);
 }
 
 export type IssueBody = { code: string; detail: string };
@@ -95,15 +101,17 @@ export function planInputFor(c: CampaignRow, cfg: MetaAdsConfig, script: unknown
     pageId: cfg.pageId,
     instagramActorId: cfg.instagramActorId,
     apiVersion: cfg.apiVersion,
+    budgetLimits: metaBudgetLimits(),
+    brandingLine: brandingLineEnabled(),
   };
 }
 
 function mapMetaError(e: unknown): never {
   if (e instanceof MetaAdsApiError) {
-    throw new MetaLaunchError("meta_api_error", e.userMessage ?? e.message, 502, {
-      metaCode: e.code,
-      metaSubcode: e.subcode,
-    });
+    // Plain language only: Meta's own text stays in the server log.
+    const f = friendlyMetaError(e);
+    console.log(JSON.stringify({ job: "meta-ads", msg: "meta api error", kind: f.kind, code: e.code, subcode: e.subcode, detail: e.message.slice(0, 300) }));
+    throw new MetaLaunchError("meta_api_error", f.message, 502, { reason: f.kind });
   }
   throw e;
 }
@@ -125,7 +133,17 @@ export type ValidateResult = {
  * validate_only. (The ad set and ad need a real campaign id, so they can only
  * be checked locally until the draft is created.)
  */
-export async function validateMeta(campaign: CampaignRow, cfg: MetaAdsConfig): Promise<ValidateResult> {
+export async function validateMeta(campaign: CampaignRow): Promise<ValidateResult> {
+  const tierPolicy = categoryPolicy(await ownerTierOf(campaign.userId), campaign.businessCategory);
+  const resolvedTry = await resolveMetaConfig(campaign, "preview").then(
+    (r) => ({ r }),
+    (e: unknown) => ({ e }),
+  );
+  if ("e" in resolvedTry && !(resolvedTry.e instanceof MetaLaunchError)) throw resolvedTry.e;
+  const cfg: MetaAdsConfig =
+    "r" in resolvedTry
+      ? resolvedTry.r.config
+      : { accessToken: "", adAccountId: "", pageId: "", instagramActorId: null, apiVersion: "v21.0" };
   const creative = await pickMetaCreative(campaign.id);
   const input = planInputFor(campaign, cfg, creative?.script);
   const issues = metaPlanIssues(input);
@@ -140,6 +158,18 @@ export async function validateMeta(campaign: CampaignRow, cfg: MetaAdsConfig): P
   };
   if (!creative) {
     result.issues.push({ code: "no_ready_creatives", detail: "There is no rendered video to send." });
+  }
+  if (!tierPolicy.ok) result.issues.push({ code: tierPolicy.code, detail: tierPolicy.detail });
+  if ("e" in resolvedTry) {
+    const e = resolvedTry.e as MetaLaunchError;
+    result.issues.push({ code: e.code, detail: e.detail ?? "No ad account is available for this ad." });
+  } else {
+    try {
+      await assertWithinAccountCap(campaign, resolvedTry.r.account);
+    } catch (e) {
+      if (!(e instanceof MetaLaunchError)) throw e;
+      result.issues.push({ code: e.code, detail: e.detail ?? "The ad account is full." });
+    }
   }
   if (result.issues.length > 0) return result;
 
@@ -168,7 +198,7 @@ export async function validateMeta(campaign: CampaignRow, cfg: MetaAdsConfig): P
     result.ok = true;
   } catch (e) {
     result.metaCheck = "failed";
-    result.metaDetail = e instanceof MetaAdsApiError ? (e.userMessage ?? e.message) : "Meta check failed";
+    result.metaDetail = e instanceof MetaAdsApiError ? friendlyMetaError(e).message : "Meta check failed";
     if (!(e instanceof MetaAdsApiError)) throw e;
   }
   return result;
@@ -187,7 +217,13 @@ const READY_POLL_MS = Number(process.env.META_VIDEO_POLL_MS ?? 3_000);
  * rather than creating duplicates. Uploads the creative's MP4 once and caches
  * the Meta video id on the creative.
  */
-export async function draftMeta(campaign: CampaignRow, cfg: MetaAdsConfig): Promise<CampaignRow> {
+export async function draftMeta(campaign: CampaignRow): Promise<CampaignRow> {
+  await assertCategoryAllowed(campaign);
+  const { config: cfg, account } = await resolveMetaConfig(
+    campaign,
+    campaign.metaAdAccountId || campaign.metaCampaignId ? "use" : "assign",
+  );
+  await assertWithinAccountCap(campaign, account);
   if (campaign.metaAdId) throw new MetaLaunchError("meta_already_drafted");
   // A draft that died mid-way (process restart) is resumable after 10 minutes.
   const stale = Date.now() - new Date(campaign.updatedAt).getTime() > 10 * 60_000;
@@ -260,7 +296,7 @@ export async function draftMeta(campaign: CampaignRow, cfg: MetaAdsConfig): Prom
   } catch (e) {
     const code = e instanceof MetaLaunchError ? e.code : "meta_api_error";
     const message =
-      e instanceof MetaAdsApiError ? (e.userMessage ?? e.message) : e instanceof MetaLaunchError ? (e.detail ?? e.code) : "unexpected error";
+      e instanceof MetaAdsApiError ? friendlyMetaError(e).message : e instanceof MetaLaunchError ? (e.detail ?? e.code) : "unexpected error";
     // A still-processing video is not a failure: leave the row retryable.
     await setStatus(campaign.id, {
       metaStatus: ids.campaign || code !== "meta_video_processing" ? "failed" : null,
@@ -278,13 +314,16 @@ async function setObjectStatus(cfg: MetaAdsConfig, id: string, status: "ACTIVE" 
 }
 
 /** Activate a drafted campaign. Caller has checked the explicit confirm. */
-export async function goLiveMeta(campaign: CampaignRow, cfg: MetaAdsConfig): Promise<CampaignRow> {
+export async function goLiveMeta(campaign: CampaignRow): Promise<CampaignRow> {
   if (!campaign.metaCampaignId || !campaign.metaAdSetId || !campaign.metaAdId) {
     throw new MetaLaunchError("meta_not_drafted");
   }
   if (campaign.metaStatus === "live") throw new MetaLaunchError("meta_already_live");
   if (campaign.metaStatus !== "paused") throw new MetaLaunchError("meta_not_drafted");
 
+  await assertCategoryAllowed(campaign);
+  const { config: cfg, account } = await resolveMetaConfig(campaign, "use");
+  await assertWithinAccountCap(campaign, account);
   // Re-validate: the row may have been edited since the draft.
   const creative = await pickMetaCreative(campaign.id);
   const issues = metaPlanIssues(planInputFor(campaign, cfg, creative?.script));
@@ -305,8 +344,9 @@ export async function goLiveMeta(campaign: CampaignRow, cfg: MetaAdsConfig): Pro
   return row!;
 }
 
-export async function pauseMeta(campaign: CampaignRow, cfg: MetaAdsConfig): Promise<CampaignRow> {
+export async function pauseMeta(campaign: CampaignRow): Promise<CampaignRow> {
   if (!campaign.metaCampaignId) throw new MetaLaunchError("meta_not_drafted");
+  const { config: cfg } = await resolveMetaConfig(campaign, "pause");
   try {
     await setObjectStatus(cfg, campaign.metaCampaignId, "PAUSED");
   } catch (e) {

@@ -3,7 +3,8 @@ import { db } from "../../db/index.js";
 import { campaigns, metaAdDailyMetrics } from "../../db/schema.js";
 import { metaGet } from "./client.js";
 import { parseInsights, type InsightsRow, type MetaDailyRow } from "./insights.js";
-import { metaAdsConfig, isMetaAdsEnabled, type MetaAdsConfig } from "./env.js";
+import { envAdAccountId, isMetaAdsEnabled, metaBaseConfig, type MetaAdsConfig } from "./env.js";
+import { reviewReasonFrom } from "./status.js";
 
 // Meta performance for DISPLAY on admin / campaign views only. Spend here is
 // 3PandaLabs' own (internal products): nothing in this file debits a wallet.
@@ -39,25 +40,76 @@ export async function fetchInsights(cfg: MetaAdsConfig, metaCampaignId: string, 
   return parseInsights(Array.isArray(res.data) ? (res.data as InsightsRow[]) : []);
 }
 
-/** One pass over every drafted Meta campaign. Read-only at Meta. */
-export async function runMetaMetricsSync(days = 7): Promise<{ campaigns: number; rows: number }> {
-  const cfg = metaAdsConfig();
-  if (!isMetaAdsEnabled() || !cfg) return { campaigns: 0, rows: 0 };
+type AdStatusRow = { id?: string; effective_status?: string; ad_review_feedback?: unknown; issues_info?: unknown };
+
+/** Meta's verdict on up to 50 ads of ONE account in one call (rate sense: per account, not per ad). */
+export async function fetchAdStatuses(cfg: MetaAdsConfig, adIds: string[]): Promise<AdStatusRow[]> {
+  const res = await metaGet(cfg, `act_${cfg.adAccountId}/ads`, {
+    fields: "id,effective_status,ad_review_feedback,issues_info",
+    filtering: JSON.stringify([{ field: "id", operator: "IN", value: adIds }]),
+    limit: "50",
+  });
+  return Array.isArray(res.data) ? (res.data as AdStatusRow[]) : [];
+}
+
+const STATUS_BATCH = 50;
+
+/**
+ * One pass over every drafted Meta campaign: Insights per campaign (read-only)
+ * and, batched per ad account, each ad's effective_status and review feedback.
+ */
+export async function runMetaMetricsSync(days = 7): Promise<{ campaigns: number; rows: number; statuses: number }> {
+  const base = metaBaseConfig();
+  if (!isMetaAdsEnabled() || !base) return { campaigns: 0, rows: 0, statuses: 0 };
   const list = await db
-    .select({ id: campaigns.id, metaCampaignId: campaigns.metaCampaignId })
+    .select({ id: campaigns.id, metaCampaignId: campaigns.metaCampaignId, metaAdId: campaigns.metaAdId, metaAdAccountId: campaigns.metaAdAccountId })
     .from(campaigns)
     .where(and(isNotNull(campaigns.metaCampaignId), inArray(campaigns.metaStatus, ["paused", "live"])));
   let rows = 0;
   for (const c of list) {
     try {
-      const data = await fetchInsights(cfg, c.metaCampaignId!, days);
+      const data = await fetchInsights(base, c.metaCampaignId!, days);
       await upsertMetaDaily(c.id, data);
       rows += data.length;
     } catch (e) {
       console.log(JSON.stringify({ job: "meta-metrics-sync", msg: "campaign failed", campaignId: c.id, error: e instanceof Error ? e.message : "error" }));
     }
   }
-  return { campaigns: list.length, rows };
+
+  // Ad status, one batch per account.
+  const byAccount = new Map<string, { id: string; adId: string }[]>();
+  const env = envAdAccountId();
+  for (const c of list) {
+    const acct = c.metaAdAccountId ?? env;
+    if (!acct || !c.metaAdId) continue;
+    byAccount.set(acct, [...(byAccount.get(acct) ?? []), { id: c.id, adId: c.metaAdId }]);
+  }
+  let statuses = 0;
+  for (const [acct, items] of byAccount) {
+    for (let i = 0; i < items.length; i += STATUS_BATCH) {
+      const chunk = items.slice(i, i + STATUS_BATCH);
+      try {
+        const got = await fetchAdStatuses({ ...base, adAccountId: acct }, chunk.map((x) => x.adId));
+        const byAd = new Map(got.map((g) => [g.id, g]));
+        for (const item of chunk) {
+          const g = byAd.get(item.adId);
+          if (!g) continue;
+          await db
+            .update(campaigns)
+            .set({
+              metaEffectiveStatus: typeof g.effective_status === "string" ? g.effective_status : null,
+              metaReviewFeedback: reviewReasonFrom(g.ad_review_feedback, g.issues_info),
+              metaStatusCheckedAt: new Date(),
+            })
+            .where(eq(campaigns.id, item.id));
+          statuses += 1;
+        }
+      } catch (e) {
+        console.log(JSON.stringify({ job: "meta-metrics-sync", msg: "status batch failed", account: acct, error: e instanceof Error ? e.message : "error" }));
+      }
+    }
+  }
+  return { campaigns: list.length, rows, statuses };
 }
 
 export async function metaCampaignMetrics(campaignId: string, sinceDate: string) {

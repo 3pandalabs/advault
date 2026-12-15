@@ -445,22 +445,39 @@ The campaign is created **PAUSED** at Google. The response's `note` says so, and
 `zipCodesRequested`/`zipCodesTargeted` report how many ZIPs Google actually
 recognised.
 
-## Meta ads (admin-only, internal products; `lib/metaAds`, migration 0055)
+## Meta ads (internal products only; `lib/metaAds`, migrations 0055 + 0056)
 
-Off unless `META_ADS_MODE=admin`. Order of checks: signed in, `users.role =
-admin` in the database, flag (403 `meta_ads_not_enabled`), credentials (503
-`meta_ads_not_configured`), campaign owned by an internal account, an admin or
-the caller (else 404). Everything is created PAUSED; spend is internal (no
-wallet, no plan billing); `campaigns.status` is never touched.
+Off unless `META_ADS_MODE=admin` (admins) or `internal` (admins + `users.is_internal`
+accounts on their OWN campaigns). **An ordinary customer account is refused on every
+route below** (403 `admin_role_required`; `/meta-ads/status` says `enabled:false`),
+whatever the mode (`metaCallerDecision`, tested in `routes/metaManaged.test.ts`).
+Order of checks: signed in, caller allowed (DB role / `is_internal`), flag (403
+`meta_ads_not_enabled`), credentials (503 `meta_ads_not_configured`), campaign owned by
+the caller, or (admin) by an internal account / admin (else 404). Everything is created
+PAUSED; spend is internal (no wallet, no plan billing); `campaigns.status` is never
+touched. All ads run from the shared AdVault Page / Instagram account; viewers never
+connect Meta. Meta failures come back as plain sentences (`detail`, plus `reason`:
+policy / payment / account_restricted / token / rate_limit / other), never Meta's text.
 
-- `GET /meta-ads/status` -> `{enabled, configured?}` (true only for an admin with the flag on).
-- `GET /campaigns/:id/meta` -> status, Meta ids, last 30 days of insights.
-- `POST /campaigns/:id/meta/validate` -> dry run, creates nothing (local payload checks + account read + Meta `validate_only` on the campaign).
-- `POST /campaigns/:id/meta/draft` -> uploads the MP4, creates the paused campaign, ad set, creative, ad. 409 `meta_already_drafted`; resumes after a failure; 202 `meta_video_processing` = retry shortly.
-- `POST /campaigns/:id/meta/go-live` body `{confirm: true}` -> activates a draft.
-- `POST /campaigns/:id/meta/pause`.
+Viewer (internal) routes:
+- `GET /meta-ads/status` -> `{enabled, mode?, allowed?, admin?, configured?}`.
+- `GET /campaigns/:id/meta` -> `{status, display:{state,label,reason}, approval:{status,reason,...}, ids (admin only), adAccountId (admin only), error, metrics}`. `display.state`: not_started, pending_approval, approval_rejected, approved_setting_up, waiting_review, live, paused, rejected, account_problem, failed.
+- `POST /campaigns/:id/meta/request-approval` -> internal non-admin only (admin: 409 `admin_uses_direct_flow`). Runs validate server-side (409 `meta_validation_failed` + `issues`), stores `meta_approval_status=pending_approval`. 409 `already_pending` / `already_approved` / `already_on_meta`. A rejected request can be sent again.
+- `POST /campaigns/:id/meta/pause` -> owner or admin, always allowed (works even if the ad account was paused).
 
-Housing: `special_ad_categories=[HOUSING]`, no age/gender/ZIP, radius 15-50 miles around the target address.
+Admin routes (real admin only; internal viewers get 403):
+- `POST /campaigns/:id/meta/validate` -> dry run, creates nothing (local checks incl. category policy, budget limits, account headroom, account read, Meta `validate_only`).
+- `POST /campaigns/:id/meta/draft` -> picks (and saves in `campaigns.meta_ad_account_id`) the pool account with the most headroom, uploads the MP4, creates the paused campaign, ad set, creative, ad. 409 `meta_already_drafted`, `meta_no_account_available`, `meta_account_cap_reached`; 403 `category_not_available`; resumes after a failure; 202 `meta_video_processing` = retry shortly.
+- `POST /campaigns/:id/meta/go-live` body `{confirm: true}` -> activates a draft. 409 `meta_account_unavailable` when its account is paused/disabled; re-checks category, budget limits and the account's daily cap.
+- `GET /admin/meta-approvals?status=pending|needs_draft|rejected|all` -> approval queue (internal accounts' campaigns).
+- `POST /admin/meta-approvals/:campaignId` body `{decision:"approve", goLive?:boolean}` or `{decision:"reject", reason}` (reason required, max 500, shown to the viewer). Approve creates the PAUSED draft and goes live ONLY with `goLive:true`; if the draft fails the approval stands and approving again retries. 409 `already_reviewed`, 400 `reason_required`, 409 `not_reviewable`. Same state machine as upload review (`lib/uploads/review.ts`).
+- `GET /admin/meta-ad-accounts` -> `{fallbackToEnv, accounts:[{adAccountId, pageId, instagramActorId, status, dailySpendCapCents, usedCents, headroomCents, notes, source}]}`. Empty pool = the env account (`source:"env"`).
+- `POST /admin/meta-ad-accounts` body `{adAccountId, pageId?, instagramActorId?, dailySpendCapCents?, notes?}` -> 201 (409 `account_exists`).
+- `PATCH /admin/meta-ad-accounts/:adAccountId` body `{status?: active|paused|disabled, dailySpendCapCents?, notes?}`. Paused/disabled accounts are never allocated; ads already on one show `account_problem`.
+
+Special categories: HOUSING for admin/internal owners (`special_ad_categories=[HOUSING]`, no age/gender/ZIP, radius 15-50 miles around the target address); CREDIT / EMPLOYMENT / SOCIAL_ISSUES blocked for everyone (`category_not_available`, "not available yet"); non-internal owners get nothing (`meta_not_available`).
+
+Status sync: the renderer's hourly Insights sync also reads each ad's `effective_status`, `ad_review_feedback` and `issues_info` (one Graph call per ad account per 50 ads) into `campaigns.meta_effective_status` / `meta_review_feedback`.
 
 ## Error shape
 

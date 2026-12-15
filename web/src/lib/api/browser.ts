@@ -1135,8 +1135,10 @@ export function launchCampaign(campaignId: string, adAccountId: string, attestat
   });
 }
 
-// Meta (Facebook + Instagram) ads: ADMIN-ONLY, internal products, off unless the
-// API has META_ADS_MODE=admin (api/src/lib/metaAds). Customers never see these.
+// Meta (Facebook + Instagram) ads: internal products only (admins, and internal
+// accounts in META_ADS_MODE=internal). Ordinary customers always get
+// enabled:false (api/src/lib/metaAds). Internal viewers send for approval; admins
+// validate / create the draft / go live.
 export type MetaIssue = { code: string; detail: string };
 export type MetaValidation = {
   ok: boolean;
@@ -1146,12 +1148,26 @@ export type MetaValidation = {
   metaCheck: "passed" | "skipped" | "failed";
   metaDetail?: string;
 };
+export type MetaDisplayState =
+  | "not_started"
+  | "pending_approval"
+  | "approval_rejected"
+  | "approved_setting_up"
+  | "waiting_review"
+  | "live"
+  | "paused"
+  | "rejected"
+  | "account_problem"
+  | "failed";
 export type MetaCampaignState = {
   campaignId: string;
   status: "drafting" | "paused" | "live" | "failed" | null;
   ids: { campaign: string | null; adSet: string | null; ad: string | null };
+  adAccountId: string | null;
   error: string | null;
   launchedAt: string | null;
+  approval: { status: "pending_approval" | "approved" | "rejected" | null; reason: string | null };
+  display: { state: MetaDisplayState; label: string; reason: string | null };
   billing: "internal";
   metrics: {
     totals: { impressions: number; reach: number; linkClicks: number; spendMicros: number };
@@ -1160,7 +1176,7 @@ export type MetaCampaignState = {
 };
 
 export const metaAdsStatus = () =>
-  api<{ enabled: boolean; mode?: "admin" | "internal"; allowed?: boolean; configured?: boolean }>("/meta-ads/status");
+  api<{ enabled: boolean; mode?: "admin" | "internal"; allowed?: boolean; admin?: boolean; configured?: boolean }>("/meta-ads/status");
 export const getCampaignMeta = (campaignId: string) =>
   api<MetaCampaignState>(`/campaigns/${campaignId}/meta`);
 export const validateCampaignMeta = (campaignId: string) =>
@@ -1174,6 +1190,45 @@ export const goLiveCampaignMeta = (campaignId: string) =>
   });
 export const pauseCampaignMeta = (campaignId: string) =>
   api<{ status: string }>(`/campaigns/${campaignId}/meta/pause`, { method: "POST" });
+export const requestCampaignMetaApproval = (campaignId: string) =>
+  api<{ approval: { status: string } }>(`/campaigns/${campaignId}/meta/request-approval`, { method: "POST" });
+
+export type MetaApprovalItem = {
+  id: string;
+  name: string;
+  businessName: string;
+  owner: string;
+  dailyBudgetCents: number;
+  currencyCode: string;
+  approvalStatus: string | null;
+  approvalReason: string | null;
+  requestedAt: string | null;
+  metaStatus: string | null;
+  metaError: string | null;
+};
+export const listMetaApprovals = (status: "pending" | "needs_draft" | "rejected" | "all" = "pending") =>
+  api<{ approvals: MetaApprovalItem[] }>(`/admin/meta-approvals?status=${status}`);
+export const decideMetaApproval = (
+  campaignId: string,
+  body: { decision: "approve"; goLive?: boolean } | { decision: "reject"; reason: string },
+) => api<{ status: string | null }>(`/admin/meta-approvals/${campaignId}`, { method: "POST", body: JSON.stringify(body) });
+
+export type MetaPoolAccount = {
+  adAccountId: string;
+  pageId: string | null;
+  instagramActorId: string | null;
+  status: "active" | "paused" | "disabled";
+  dailySpendCapCents: number;
+  usedCents: number;
+  headroomCents: number;
+  notes: string | null;
+  source: "pool" | "env";
+};
+export const listMetaAdAccounts = () => api<{ fallbackToEnv: boolean; accounts: MetaPoolAccount[] }>("/admin/meta-ad-accounts");
+export const addMetaAdAccount = (body: { adAccountId: string; pageId?: string; dailySpendCapCents?: number; notes?: string }) =>
+  api<MetaPoolAccount>("/admin/meta-ad-accounts", { method: "POST", body: JSON.stringify(body) });
+export const updateMetaAdAccount = (adAccountId: string, body: { status?: "active" | "paused" | "disabled"; dailySpendCapCents?: number }) =>
+  api<MetaPoolAccount>(`/admin/meta-ad-accounts/${adAccountId}`, { method: "PATCH", body: JSON.stringify(body) });
 
 export const retryCreative = (creativeId: string) =>
   api<{ ok: true }>(`/creatives/${creativeId}/retry`, { method: "POST" });
