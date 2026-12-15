@@ -14,6 +14,7 @@ import { env } from "../env.js";
 import { acceptedTermsVersion, recordTermsAcceptance } from "../lib/compliance/index.js";
 import { TERMS_VERSION } from "../lib/compliance/texts.js";
 import { knownCampaignId } from "../lib/siteVisits/index.js";
+import { normaliseUtm } from "../lib/funnel/policy.js";
 import { notifyNewUser } from "../lib/newUserAlert.js";
 import { reportSignupConversion } from "../lib/adsConversion/index.js";
 import { validGclid } from "../lib/adsConversion/policy.js";
@@ -57,6 +58,9 @@ export async function authRoutes(app: FastifyInstance) {
           // Google click id of that ad click (0053, lib/adsConversion): reported
           // once as a "Sign up" conversion, then cleared. Invalid ones are ignored.
           gclid: z.string().max(220).optional(),
+          // First-touch utm tags (0057, lib/funnel): kept by the web app 30 days.
+          // Normalised; odd values are stored as absent.
+          utm: z.object({ source: z.string().max(200).optional(), medium: z.string().max(200).optional(), campaign: z.string().max(200).optional() }).optional(),
           // Referral program (0052, lib/referrals): the 3pl_ref cookie's
           // partner code. Unknown codes and self-referrals are ignored.
           referralCode: z.string().max(40).optional(),
@@ -75,6 +79,7 @@ export async function authRoutes(app: FastifyInstance) {
         termsVersion?: string;
         adCampaignId?: string;
         gclid?: string;
+        utm?: { source?: string; medium?: string; campaign?: string };
         referralCode?: string;
         phone?: string;
         whatsappOptIn?: boolean;
@@ -85,6 +90,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (body.whatsappOptIn && !phone) return reply.code(400).send({ error: "whatsapp_opt_in_needs_phone" });
       const signupCampaignId = await knownCampaignId(body.adCampaignId);
       const signupGclid = validGclid(body.gclid);
+      const utm = normaliseUtm(body.utm);
 
       const [user] = await db
         .insert(users)
@@ -95,6 +101,9 @@ export async function authRoutes(app: FastifyInstance) {
           businessName: body.businessName,
           businessCategory: body.businessCategory,
           signupCampaignId,
+          signupUtmSource: utm.source || null,
+          signupUtmMedium: utm.medium || null,
+          signupUtmCampaign: utm.campaign || null,
           signupGclid,
           signupGclidAt: signupGclid ? new Date() : null,
           phone,

@@ -26,6 +26,12 @@ import { LegalPage } from "@/components/legal/LegalPage";
 //     per-day, per-path counter, no IP / user agent stored; the IP is only an
 //     in-memory rate-limit key; web/src/lib/adAttribution.ts keeps the campaign
 //     id in localStorage for 30 days (not a cookie)
+//   - "Where visitors come from" is api migration 0057 (lib/funnel, POST /track/landing,
+//     utm_site_visits counter; users.signup_utm_*) + web/src/lib/utmAttribution.ts (localStorage, 30 days)
+//   - "Meta advertising pixel" is web/src/lib/metaPixel.ts: loads ONLY if the deploy sets
+//     NEXT_PUBLIC_META_PIXEL_ID, on public marketing pages, not with DNT/GPC. When the pixel
+//     is off the "no advertising pixel" sentence below is true; if it is turned on, review
+//     that sentence and add a consent banner
 //   - "Google click number" is web/src/lib/adAttribution.ts rememberGclid (localStorage, 30 days) +
 //     api migration 0053 users.signup_gclid, lib/adsConversion (uploaded once to Google Ads, then cleared)
 //   - the log/metric retention figures come from the monitoring stack
@@ -66,7 +72,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       effective="27 November 2026"
-      summary="We collect what we need to make your ad and run your campaign, and nothing else. We do not sell your data and we do not track you around the internet. The only cookie this site sets is a referral cookie, and only if you arrive through a partner's referral link."
+      summary="We collect what we need to make your ad and run your campaign, and nothing else. We do not sell your data and we do not track you around the internet. The only cookie we set is a referral cookie, and only if you arrive through a partner's referral link. If we switch on Meta's advertising pixel on our public pages, Meta sets its own cookies too (see below)."
     >
       <h2>Who we are</h2>
       <p>
@@ -242,9 +248,10 @@ export default function PrivacyPage() {
       <h3>What we do not collect</h3>
       <ul>
         <li>
-          <strong>One cookie, and no third-party trackers.</strong> This site sets no cookies
-          except the referral cookie above (only after a referral link), and there is no Google Analytics, no advertising pixel and no third-party tracker
-          anywhere on it. Your login is held in browser storage, not a tracking cookie.
+          <strong>One cookie of our own, and no third-party trackers.</strong> This site sets no cookies
+          except the referral cookie above (only after a referral link), and there is no Google Analytics and no third-party tracker
+          on it. The only exception is Meta&rsquo;s advertising pixel on our public pages, when we switch it
+          on (see above); it sets Meta&rsquo;s own cookies in your browser. Your login is held in browser storage, not a tracking cookie.
         </li>
         <li>
           <strong>No card or bank details</strong>, as above.

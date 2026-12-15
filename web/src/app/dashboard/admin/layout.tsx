@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 const TABS = [
   { href: "/dashboard/admin", label: "Ad performance" },
   { href: "/dashboard/admin/business", label: "Business" },
+  { href: "/dashboard/admin/funnel", label: "Funnel" },
   { href: "/dashboard/admin/reviews", label: "Video reviews" },
   { href: "/dashboard/admin/reports", label: "Reports & wording" },
   { href: "/dashboard/admin/users", label: "Users & admins" },

@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { trackAdVisit } from "@/lib/adAttribution";
+import { trackUtmLanding } from "@/lib/utmAttribution";
 import { countPage } from "@/lib/visitCount";
 
 // Mounted once in the root layout: reports an ad-click visit (utm_campaign =
@@ -12,6 +13,7 @@ export function AdVisitTracker() {
   const pathname = usePathname();
   useEffect(() => {
     trackAdVisit();
+    trackUtmLanding();
   }, []);
   useEffect(() => {
     countPage(pathname);

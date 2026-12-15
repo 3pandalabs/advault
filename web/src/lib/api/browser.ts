@@ -553,6 +553,17 @@ export type AdminBusiness = {
 // Admin only (the API enforces it): customers, funnel, groups, categories.
 export const getAdminBusiness = () => api<AdminBusiness>("/admin/business");
 
+// Funnel by traffic source (api GET /admin/funnel, migration 0057). Admin only.
+export type FunnelCounts = { visits: number; signups: number; firstCampaign: number; firstAd: number; firstPayment: number };
+export type AdminFunnel = {
+  from: string;
+  to: string;
+  bySource: ({ source: string; campaign: string } & FunnelCounts)[];
+  rows: ({ day: string; source: string; campaign: string } & FunnelCounts)[];
+};
+export const getAdminFunnel = (from: string, to: string) =>
+  api<AdminFunnel>(`/admin/funnel?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+
 export const getCampaignMetrics = (id: string, days = 7) =>
   api<CampaignMetrics>(`/campaigns/${id}/metrics?days=${days}`);
 
@@ -665,6 +676,8 @@ export function register(input: {
   /** The ad that brought them, last 30 days (lib/adAttribution, api migration 0045). */
   adCampaignId?: string;
   gclid?: string;
+  /** First-touch utm tags, last 30 days (lib/utmAttribution, api migration 0057). */
+  utm?: { source?: string; medium?: string; campaign?: string };
   /** Optional mobile for WhatsApp, with country code (api migration 0048). */
   phone?: string;
   whatsappOptIn?: boolean;
