@@ -29,6 +29,7 @@ import { videoReviewRoutes } from "./routes/videoReviews.js";
 import { reportRoutes } from "./routes/reports.js";
 import { contactRoutes } from "./routes/contact.js";
 import { funnelRoutes } from "./routes/funnel.js";
+import { adminMetaAdsRoutes } from "./routes/adminMetaAds.js";
 import { siteVisitRoutes } from "./routes/siteVisits.js";
 import { adminUserRoutes } from "./routes/adminUsers.js";
 import { adminInternalCampaignRoutes } from "./routes/adminInternalCampaigns.js";
@@ -179,6 +180,7 @@ await app.register(contactRoutes);
 // Public ad-click visit counter (0045): no session, no IP stored.
 await app.register(siteVisitRoutes);
 await app.register(funnelRoutes);
+await app.register(adminMetaAdsRoutes);
 // SiteVault checks AdVault logins here (same email + password on both).
 await app.register(sitevaultAuthRoutes, { db });
 await app.register(sitevaultReferralRoutes, { db });
