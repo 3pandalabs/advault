@@ -30,6 +30,7 @@ import { TopUpPicker } from "@/components/TopUpPicker";
 import { PlanPriceLines } from "@/components/PlanPriceLines";
 import { AppPaymentsNotice, useInAndroidApp } from "@/components/AppPayments";
 import { SuggestionChips } from "@/components/SuggestionChips";
+import { MetaPlatformPicker, type AdPlatform } from "@/components/MetaPlatformPicker";
 import { ClaimWarnings, hasBlockedClaim } from "@/components/ClaimWarnings";
 import { PlanOfferBuilder } from "@/components/PlanOfferBuilder";
 import { OfferPresetButtons } from "@/components/OfferPresetButtons";
@@ -178,6 +179,8 @@ export default function NewCampaignPage() {
   // never starts the $10 checkout; they pay for the ad on the website.
   const inApp = useInAndroidApp();
   const [isAdmin, setIsAdmin] = useState(false);
+  // Admin-only (and only while the API has Meta ads on): where the ad runs.
+  const [platform, setPlatform] = useState<AdPlatform>("youtube");
   // Admin testing as a customer / test customer: prices shown at the test price.
   const [testMode, setTestMode] = useState(false);
   // Internal accounts (our own apps) may also use their own video (#121); it
@@ -508,7 +511,7 @@ export default function NewCampaignPage() {
         setWritingSince(startedNow());
         await generateCreatives(campaign.id, { ...adChoices(), attestation: attestation! });
       }
-      router.push(`/dashboard/campaigns/${campaign.id}`);
+      router.push(`/dashboard/campaigns/${campaign.id}${isAdmin && platform !== "youtube" ? `?platform=${platform}` : ""}`);
     } catch (err) {
       if (err instanceof ApiError && err.code === "invalid_request") {
         const named = (err.fields ?? []).map((f) => FIELD_LABELS[f] ?? f);
@@ -1483,6 +1486,8 @@ export default function NewCampaignPage() {
           )}
         </Card>
       )}
+
+      {step === 3 && isAdmin && <MetaPlatformPicker value={platform} onChange={setPlatform} />}
 
       {step === 3 && (
         <Card>

@@ -618,6 +618,19 @@ export const campaigns = pgTable(
     // campaign launched before the column existed.
     googleAudienceResourceName: text("google_audience_resource_name"),
     launchError: text("launch_error"),
+
+    // Meta (Facebook + Instagram) ads, ADMIN-ONLY for internal products
+    // (migration 0055, lib/metaAds). Created PAUSED; "Go live" is a separate
+    // explicit admin action. Spend is internal: never billed to a wallet.
+    // metaStatus: drafting | paused | live | failed. NULL = never on Meta.
+    metaCampaignId: text("meta_campaign_id"),
+    metaAdSetId: text("meta_ad_set_id"),
+    metaAdCreativeId: text("meta_ad_creative_id"),
+    metaAdId: text("meta_ad_id"),
+    metaStatus: text("meta_status"),
+    metaError: text("meta_error"),
+    metaDraftedAt: timestamp("meta_drafted_at", { withTimezone: true }),
+    metaLaunchedAt: timestamp("meta_launched_at", { withTimezone: true }),
     launchedAt: timestamp("launched_at", { withTimezone: true }),
 
     // Google's own policy review of the campaign's single ad, copied by the
@@ -812,6 +825,8 @@ export const creatives = pgTable(
     // created, budgeted and geotargeted without it, and will never show
     // anything. routes/launch.ts refuses to launch without one.
     youtubeVideoId: text("youtube_video_id"),
+    // The same MP4 uploaded to the Meta ad account (0055, lib/metaAds).
+    metaVideoId: text("meta_video_id"),
 
     // pending -> uploading -> done | failed. Mirrors renderStatus rather than
     // being folded into it: an ad whose render succeeded and whose upload
@@ -1431,6 +1446,25 @@ export const campaignSiteVisits = pgTable(
     visits: integer("visits").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.campaignId, t.day, t.path] }), index("idx_campaign_site_visits_day").on(t.day)],
+);
+
+// Meta ads performance per campaign per day (0055). Display only: Meta spend
+// for internal products is paid by 3PandaLabs and never touches a wallet.
+// spend_micros = spend in millionths of the ad account's currency (USD).
+export const metaAdDailyMetrics = pgTable(
+  "meta_ad_daily_metrics",
+  {
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    impressions: bigint("impressions", { mode: "number" }).notNull().default(0),
+    reach: bigint("reach", { mode: "number" }).notNull().default(0),
+    linkClicks: bigint("link_clicks", { mode: "number" }).notNull().default(0),
+    spendMicros: bigint("spend_micros", { mode: "number" }).notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.date] })],
 );
 
 export const campaignDailyMetrics = pgTable(
