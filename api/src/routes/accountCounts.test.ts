@@ -122,11 +122,32 @@ describe("GET /admin/account-counts", () => {
       ],
     });
     expect(body.admins).toBe(2);
-    // No customer emails, only admins' (test owners).
-    expect(JSON.stringify(body)).not.toContain("shop@x.test");
-    expect(JSON.stringify(body)).not.toContain("invalid");
-    expect(JSON.stringify(body)).not.toContain("reviewer@x.test");
-    expect(JSON.stringify(body)).not.toContain("QA");
+    // Outside `members`, no customer emails, only admins' (test owners).
+    const { members: _members, ...rest } = body;
+    expect(JSON.stringify(rest)).not.toContain("shop@x.test");
+    expect(JSON.stringify(rest)).not.toContain("invalid");
+    expect(JSON.stringify(rest)).not.toContain("reviewer@x.test");
+    expect(JSON.stringify(rest)).not.toContain("QA");
+  });
+
+  it("lists who is in each group, and list lengths equal the counts", async () => {
+    const body = (await get("/admin/account-counts", "analytics-token-for-tests")).json();
+    const m = body.members;
+    expect(m.real).toHaveLength(body.real);
+    expect(m.test).toHaveLength(body.test.total);
+    expect(m.internal).toHaveLength(body.internal.total);
+    expect(m.admins).toHaveLength(body.admins);
+    expect(m.real.map((x: { email: string }) => x.email).sort()).toEqual(["cafe@x.test", "shop@x.test"]);
+    expect(m.real[0].reason).toBe("customer");
+    expect(typeof m.real[0].createdAt).toBe("string");
+    expect(m.admins[0].reason).toBe("admin");
+    const reasons = (m.test as { reason: string }[]).map((x) => x.reason);
+    expect(reasons.filter((r) => r === "created by admin")).toHaveLength(4);
+    expect(reasons.filter((r) => r === "marked as test")).toHaveLength(2);
+    expect((m.internal as { reason: string }[]).map((x) => x.reason)).toContain("internal product (SiteVault)");
+    // Deleted accounts are never listed.
+    expect(JSON.stringify(m)).not.toContain("gone@x.test");
+    expect(JSON.stringify(m)).not.toContain("old@x.test");
   });
 
   it("agrees with /admin/business customers", async () => {
