@@ -373,18 +373,61 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
   //   admins    role = 'admin' (never counted in the other three)
   // A test customer whose owner is gone still counts, with ownerEmail null.
   app.get("/admin/account-counts", { onRequest: requireAdminOrAnalyticsToken }, async () => {
-    const [totals] = (
-      await db.execute<{ real: number; created: number; marked: number; internal: number; admins: number }>(sql`
-        select
-          count(*) filter (where role = 'advertiser' and test_owner_id is null and not marked_test and not is_internal)::int as real,
-          count(*) filter (where role = 'advertiser' and test_owner_id is not null)::int as created,
-          count(*) filter (where role = 'advertiser' and test_owner_id is null and marked_test)::int as marked,
-          count(*) filter (where role = 'advertiser' and test_owner_id is null and not marked_test and is_internal)::int as internal,
-          count(*) filter (where role = 'admin')::int as admins
+    // ONE query classifies every not-deleted account (group + plain-English
+    // reason); the counts and the member lists below both come from it, so
+    // they cannot disagree.
+    const accounts = (
+      await db.execute<{
+        email: string;
+        name: string | null;
+        created_at: Date | string;
+        grp: "real" | "test" | "internal" | "admins";
+        sub: "created" | "marked" | null;
+        label: string | null;
+      }>(sql`
+        select email, coalesce(nullif(business_name, ''), nullif(display_name, '')) as name, created_at,
+          case
+            when role = 'admin' then 'admins'
+            when test_owner_id is not null or marked_test then 'test'
+            when is_internal then 'internal'
+            else 'real'
+          end as grp,
+          case when role = 'advertiser' and test_owner_id is not null then 'created'
+               when role = 'advertiser' and marked_test then 'marked' end as sub,
+          internal_label as label
         from users
         where deleted_at is null
+        order by created_at desc, email
       `)
     ).rows;
+    const members: Record<"real" | "test" | "internal" | "admins", { email: string; name?: string; createdAt: string; reason: string }[]> = {
+      real: [],
+      test: [],
+      internal: [],
+      admins: [],
+    };
+    let created = 0;
+    let marked = 0;
+    for (const a of accounts) {
+      // Admin rows are never counted as test, whatever their flags.
+      if (a.grp === "test") {
+        if (a.sub === "created") created++;
+        else if (a.sub === "marked") marked++;
+        else continue;
+      }
+      const reason =
+        a.grp === "admins" ? "admin"
+        : a.grp === "test" ? (a.sub === "created" ? "created by admin" : "marked as test")
+        : a.grp === "internal" ? (a.label ? `internal product (${a.label})` : "internal product")
+        : "customer";
+      members[a.grp].push({
+        email: a.email,
+        ...(a.name ? { name: a.name } : {}),
+        createdAt: new Date(a.created_at).toISOString(),
+        reason,
+      });
+    }
+    const totals = { real: members.real.length, created, marked, internal: members.internal.length, admins: members.admins.length };
     const byOwner = (
       await db.execute<{ owner_email: string | null; count: number }>(sql`
         select o.email as owner_email, count(*)::int as count
@@ -414,6 +457,9 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
       },
       internal: { total: totals.internal, labels },
       admins: totals.admins,
+      // Who is in each group (same classification as the counts above). Emails
+      // appear here: only the Access-protected admin page may show them.
+      members,
     };
   });
 
