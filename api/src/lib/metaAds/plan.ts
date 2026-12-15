@@ -172,7 +172,6 @@ export type MetaPlan = {
   buildAd: (ids: { adSetId: string; creativeId: string }) => Record<string, unknown>;
 };
 
-const MIN_VERSION_BUDGET_SHARING = 24;
 
 function suffix(id: string): string {
   return id.slice(0, 8);
@@ -190,9 +189,10 @@ export function buildMetaPlan(i: MetaPlanInput): MetaPlan {
     status: "PAUSED",
     special_ad_categories: housing ? ["HOUSING"] : [],
     buying_type: "AUCTION",
+    // Meta requires this explicitly when the budget is on the ad set (rejects the campaign without it).
+    is_adset_budget_sharing_enabled: false,
   };
   if (housing) campaign.special_ad_category_country = ["US"];
-  if (major >= MIN_VERSION_BUDGET_SHARING) campaign.is_adset_budget_sharing_enabled = false;
 
   const adSet: Record<string, unknown> = {
     name: `${name} ad set`,
