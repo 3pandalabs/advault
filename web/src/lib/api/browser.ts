@@ -224,6 +224,8 @@ export type Realty = {
 };
 
 export type Campaign = {
+  /** Set only when an admin views an internal account's campaign (read-only except Meta). */
+  internalView?: { ownerLabel: string } | null;
   /** "Find my business on Google" (0051): the place picked; only the id is stored. */
   googlePlaceId?: string | null;
   showGoogleRating?: boolean;
@@ -1158,7 +1160,7 @@ export type MetaCampaignState = {
 };
 
 export const metaAdsStatus = () =>
-  api<{ enabled: boolean; configured?: boolean }>("/meta-ads/status");
+  api<{ enabled: boolean; mode?: "admin" | "internal"; allowed?: boolean; configured?: boolean }>("/meta-ads/status");
 export const getCampaignMeta = (campaignId: string) =>
   api<MetaCampaignState>(`/campaigns/${campaignId}/meta`);
 export const validateCampaignMeta = (campaignId: string) =>
@@ -1859,3 +1861,14 @@ export const getPlacesEnabled = () => api<{ enabled: boolean }>("/places/enabled
 export const searchPlaces = (query: string) =>
   api<{ results: PlaceCandidate[] }>("/places/search", { method: "POST", body: JSON.stringify({ query }) });
 export const getPlaceDetails = (placeId: string) => api<PlaceDetails>(`/places/${encodeURIComponent(placeId)}`);
+
+export type InternalCampaign = {
+  id: string;
+  name: string;
+  owner: string;
+  status: string;
+  createdAt: string;
+  youtubeLaunched: boolean;
+  metaStatus: string | null;
+};
+export const listInternalCampaigns = () => api<{ campaigns: InternalCampaign[] }>("/admin/internal-campaigns");

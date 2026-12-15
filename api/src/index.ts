@@ -30,6 +30,7 @@ import { reportRoutes } from "./routes/reports.js";
 import { contactRoutes } from "./routes/contact.js";
 import { siteVisitRoutes } from "./routes/siteVisits.js";
 import { adminUserRoutes } from "./routes/adminUsers.js";
+import { adminInternalCampaignRoutes } from "./routes/adminInternalCampaigns.js";
 import { newAdRoutes } from "./routes/newAds.js";
 import { startSiteOfferSweep } from "./lib/siteOffer/index.js";
 import { startWebsiteSweep } from "./lib/websiteFee/index.js";
@@ -169,6 +170,7 @@ await app.register(adminCashflowRoutes);
 // Admin review queue for customer-uploaded videos.
 await app.register(videoReviewRoutes);
 await app.register(adminUserRoutes);
+await app.register(adminInternalCampaignRoutes);
 // "Report this ad" (public) + admin reports, takedown and wording review.
 await app.register(reportRoutes);
 // Public contact form: emails CONTACT_EMAIL, stores nothing.

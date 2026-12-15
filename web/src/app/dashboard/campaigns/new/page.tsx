@@ -511,7 +511,7 @@ export default function NewCampaignPage() {
         setWritingSince(startedNow());
         await generateCreatives(campaign.id, { ...adChoices(), attestation: attestation! });
       }
-      router.push(`/dashboard/campaigns/${campaign.id}${isAdmin && platform !== "youtube" ? `?platform=${platform}` : ""}`);
+      router.push(`/dashboard/campaigns/${campaign.id}${platform !== "youtube" ? `?platform=${platform}` : ""}`);
     } catch (err) {
       if (err instanceof ApiError && err.code === "invalid_request") {
         const named = (err.fields ?? []).map((f) => FIELD_LABELS[f] ?? f);
@@ -1487,7 +1487,7 @@ export default function NewCampaignPage() {
         </Card>
       )}
 
-      {step === 3 && isAdmin && <MetaPlatformPicker value={platform} onChange={setPlatform} />}
+      {step === 3 && <MetaPlatformPicker value={platform} onChange={setPlatform} />}
 
       {step === 3 && (
         <Card>

@@ -4,8 +4,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
-import { campaigns, creatives, purchases } from "../db/schema.js";
-import { loadOwnedCampaign } from "../lib/ownership.js";
+import { campaigns, creatives, purchases, users } from "../db/schema.js";
+import { loadCampaignForViewer, loadOwnedCampaign } from "../lib/ownership.js";
 import { budgetBelowMinimum } from "../lib/pricing/index.js";
 import { realtySchema } from "../lib/realty/index.js";
 import { claimBlock } from "../lib/categories/claims.js";
@@ -258,7 +258,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     { schema: { params: z.object({ campaignId: z.string().uuid() }) } },
     async (req, reply) => {
       const { campaignId } = req.params as { campaignId: string };
-      const campaign = await loadOwnedCampaign(campaignId, req.userId!, reply);
+      const campaign = await loadCampaignForViewer(campaignId, req.userId!, reply);
       if (!campaign) return;
 
       const rows = await db
@@ -270,7 +270,17 @@ export async function campaignRoutes(app: FastifyInstance) {
         .where(and(eq(creatives.campaignId, campaignId), isNull(creatives.offerChangeId)))
         .orderBy(desc(creatives.createdAt));
 
-      return { ...campaign, creatives: rows };
+      // An admin looking at an internal account's campaign (loadCampaignForViewer):
+      // tell the page, so it can show the banner and hide the owner-only controls.
+      let internalView: { ownerLabel: string } | null = null;
+      if (campaign.userId !== req.userId) {
+        const [owner] = await db
+          .select({ label: users.internalLabel, name: users.displayName, email: users.email })
+          .from(users)
+          .where(eq(users.id, campaign.userId));
+        internalView = { ownerLabel: owner?.label || owner?.name || owner?.email || "internal account" };
+      }
+      return { ...campaign, creatives: rows, internalView };
     },
   );
 
