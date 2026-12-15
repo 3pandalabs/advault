@@ -106,6 +106,10 @@ export const users = pgTable(
     signupCampaignId: uuid("signup_campaign_id"),
     // Google click id of the ad click that brought this account (0053,
     // lib/adsConversion). Cleared once the sign-up conversion is uploaded.
+    // First-touch utm tags of the browser that signed up (0057, lib/funnel). No backfill.
+    signupUtmSource: text("signup_utm_source"),
+    signupUtmMedium: text("signup_utm_medium"),
+    signupUtmCampaign: text("signup_utm_campaign"),
     signupGclid: text("signup_gclid"),
     signupGclidAt: timestamp("signup_gclid_at", { withTimezone: true }),
     // Outcome of the conversion report (0054): sent | rejected | failed.
@@ -1458,6 +1462,20 @@ export const campaignSiteVisits = pgTable(
     visits: integer("visits").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.campaignId, t.day, t.path] }), index("idx_campaign_site_visits_day").on(t.day)],
+);
+
+// Landing counter by utm tags (0057, lib/funnel). Empty string = tag absent.
+// No IP, user agent or visitor id.
+export const utmSiteVisits = pgTable(
+  "utm_site_visits",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    utmSource: text("utm_source").notNull().default(""),
+    utmMedium: text("utm_medium").notNull().default(""),
+    utmCampaign: text("utm_campaign").notNull().default(""),
+    visits: integer("visits").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.utmSource, t.utmMedium, t.utmCampaign] })],
 );
 
 // Pool of Meta ad accounts the managed flow spreads campaigns over (0056).

@@ -11,6 +11,8 @@ import { WordmarkName, WordmarkTag } from "@/components/Wordmark";
 import { CATEGORIES } from "@/lib/audience";
 import { TERMS_VERSION } from "@/lib/compliance/texts";
 import { rememberedAdCampaignId, rememberedGclid } from "@/lib/adAttribution";
+import { trackCompleteRegistration } from "@/lib/metaPixel";
+import { rememberedUtm } from "@/lib/utmAttribution";
 import { currentReferralCode } from "@/components/ReferralCapture";
 import { OptInCheckbox, PhoneFields } from "@/components/WhatsAppOptIn";
 import { WHATSAPP_UI_ENABLED } from "@/lib/whatsappUi";
@@ -66,12 +68,15 @@ export default function SignupPage() {
         termsVersion: TERMS_VERSION,
         adCampaignId: rememberedAdCampaignId(),
         gclid: rememberedGclid(),
+        // utm: first-touch utm tags, last 30 days (lib/utmAttribution, api migration 0057).
+        utm: rememberedUtm(),
         // referralCode: the partner link that brought this browser here (3pl_ref cookie, 60 days).
         referralCode: currentReferralCode(),
         ...(phone ? { phone, whatsappOptIn } : {}),
       };
       const tokens = await register(input);
       setTokens(tokens.accessToken, tokens.refreshToken);
+      trackCompleteRegistration(); // Meta Pixel, only if enabled + allowed; no data sent with it
       // Straight to making the first ad. The Google Ads account (and its
       // Mercury card) is created only when the advertiser clicks "Set up my ad
       // account" on the campaign page. Creating it on sign-up meant every
