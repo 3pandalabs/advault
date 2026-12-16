@@ -42,7 +42,7 @@ let customerId: string;
 let reviewerId: string;
 let sign: (p: { sub: string; role: "admin" | "advertiser" }) => string;
 
-const REVIEWER = "play-reviewer@example.com";
+const REVIEWER = "play-reviewer@x.test";
 const PASSWORD = "reviewer-password-123";
 
 async function newUser(email: string, role: "admin" | "advertiser", hash = "x", testOwnerId: string | null = null): Promise<string> {
@@ -130,7 +130,7 @@ describe("who may", () => {
 describe("a marked account", () => {
   beforeAll(async () => {
     expect((await customerIds()).sort()).toEqual([customerId, reviewerId].sort());
-    const res = await mark("PLAY-REVIEWER@example.com", true);
+    const res = await mark("PLAY-REVIEWER@x.test", true);
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().user).toMatchObject({ id: reviewerId, markedTest: true });
   });

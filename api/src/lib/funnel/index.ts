@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { testEmailDomainSql } from "../testMode/testEmailDomain.js";
 import { db } from "../../db/index.js";
 import { MAX_ROWS_PER_DAY, MAX_VISITS_PER_ROW_DAY, hasUtm, mergeFunnel, normaliseUtm, type FunnelRow, type Utm } from "./policy.js";
 
@@ -59,7 +60,7 @@ export async function funnelRows(from: string, to: string): Promise<FunnelRow[]>
             or exists (select 1 from subscription_invoices i where i.user_id = u.id and i.status = 'paid')))::int as first_payment
       from users u
       where u.role = 'advertiser' and u.signup_app = 'advault' and u.test_owner_id is null
-        and not u.is_internal and not u.marked_test and u.deleted_at is null
+        and not u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")} and u.deleted_at is null
         and (u.created_at at time zone 'UTC')::date >= ${from}::date
         and (u.created_at at time zone 'UTC')::date <= ${to}::date
       group by 1, 2, 3`)
