@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "drizzle-orm";
+import { testEmailDomainSql } from "../lib/testMode/testEmailDomain.js";
 import { db } from "../db/index.js";
 import { requireAdminOrAnalyticsToken } from "../auth/adminAccess.js";
 import { resolveRange } from "../lib/funnel/policy.js";
@@ -46,7 +47,7 @@ export async function adminMetaAdsRoutes(app: FastifyInstance) {
           sum(m.impressions) as impressions, sum(m.reach) as reach, sum(m.link_clicks) as link_clicks,
           sum(m.spend_micros) as spend_micros,
           (select count(*) from users s where s.signup_campaign_id = c.id and s.role = 'advertiser' and s.deleted_at is null
-             and s.test_owner_id is null and not s.is_internal and not s.marked_test
+             and s.test_owner_id is null and not s.is_internal and not s.marked_test and not ${testEmailDomainSql("s.email")}
              and s.created_at >= ${from}::date and s.created_at < (${to}::date + 1))::int as signups
         from meta_ad_daily_metrics m
         join campaigns c on c.id = m.campaign_id

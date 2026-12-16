@@ -81,6 +81,19 @@ beforeAll(async () => {
   await newUser("qa@3pandalabs.test", "advertiser", { marked: true, internal: true, label: "QA" });
   await newUser("old@x.test", "advertiser", { marked: true, deleted: true });
 
+  // Test email domains (no flag set): example.com/.org/.net and subdomains,
+  // case-insensitive, and a bare *.invalid; look-alikes stay customers. An
+  // internal account on one is test (like a marked one); an admin stays admin.
+  await newUser("a@example.com", "advertiser");
+  await newUser("B@EXAMPLE.COM", "advertiser");
+  await newUser("c@sub.example.org", "advertiser");
+  await newUser("f@x.invalid", "advertiser");
+  await newUser("g@example.net", "advertiser", { internal: true, label: "SiteVault" });
+  await newUser("gone@example.com", "advertiser", { deleted: true });
+  await newUser("boss@example.com", "admin");
+  await newUser("d@myexample.com", "advertiser");
+  await newUser("e@example.com.au", "advertiser");
+
   const { authPlugin } = await import("../auth/plugin.js");
   const { adminInsightsRoutes } = await import("./adminInsights.js");
   app = Fastify();
@@ -103,11 +116,12 @@ describe("GET /admin/account-counts", () => {
     const res = await get("/admin/account-counts", "analytics-token-for-tests");
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.real).toBe(2);
+    expect(body.real).toBe(4);
     expect(body.test).toEqual({
-      total: 6,
+      total: 11,
       createdByAdmins: 4,
       markedByAdmin: 2,
+      testEmailDomain: 5,
       byOwner: [
         { ownerEmail: "admin@x.test", count: 3 },
         { ownerEmail: "admin2@x.test", count: 1 },
@@ -121,11 +135,12 @@ describe("GET /admin/account-counts", () => {
         { label: null, count: 1 },
       ],
     });
-    expect(body.admins).toBe(2);
+    expect(body.admins).toBe(3);
     // Outside `members`, no customer emails, only admins' (test owners).
     const { members: _members, ...rest } = body;
     expect(JSON.stringify(rest)).not.toContain("shop@x.test");
     expect(JSON.stringify(rest)).not.toContain("invalid");
+    expect(JSON.stringify(rest)).not.toContain("example");
     expect(JSON.stringify(rest)).not.toContain("reviewer@x.test");
     expect(JSON.stringify(rest)).not.toContain("QA");
   });
@@ -137,13 +152,18 @@ describe("GET /admin/account-counts", () => {
     expect(m.test).toHaveLength(body.test.total);
     expect(m.internal).toHaveLength(body.internal.total);
     expect(m.admins).toHaveLength(body.admins);
-    expect(m.real.map((x: { email: string }) => x.email).sort()).toEqual(["cafe@x.test", "shop@x.test"]);
+    expect(m.real.map((x: { email: string }) => x.email).sort()).toEqual(["cafe@x.test", "d@myexample.com", "e@example.com.au", "shop@x.test"]);
     expect(m.real[0].reason).toBe("customer");
     expect(typeof m.real[0].createdAt).toBe("string");
     expect(m.admins[0].reason).toBe("admin");
     const reasons = (m.test as { reason: string }[]).map((x) => x.reason);
     expect(reasons.filter((r) => r === "created by admin")).toHaveLength(4);
     expect(reasons.filter((r) => r === "marked as test")).toHaveLength(2);
+    expect(reasons.filter((r) => r === "test email domain")).toHaveLength(5);
+    const byEmail = (g: { email: string; reason: string }[], e: string) => g.find((x) => x.email === e)?.reason;
+    expect(byEmail(m.test, "B@EXAMPLE.COM")).toBe("test email domain");
+    expect(byEmail(m.test, "g@example.net")).toBe("test email domain");
+    expect(byEmail(m.admins, "boss@example.com")).toBe("admin");
     expect((m.internal as { reason: string }[]).map((x) => x.reason)).toContain("internal product (SiteVault)");
     // Deleted accounts are never listed.
     expect(JSON.stringify(m)).not.toContain("gone@x.test");

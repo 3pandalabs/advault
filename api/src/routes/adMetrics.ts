@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { and, desc, eq, gte, lt, ne, sql } from "drizzle-orm";
+import { testEmailDomainSql } from "../lib/testMode/testEmailDomain.js";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { campaigns, creatives, purchases } from "../db/schema.js";
@@ -163,7 +164,7 @@ export async function adMetricsRoutes(app: FastifyInstance) {
             // Not admins' $0.50 "Test as customer" payments (lib/testMode),
             // test customers (0030), 3PandaLabs' own internal accounts (0032), or
             // accounts an admin marked as test (0046).
-            sql`${purchases.userId} not in (select id from users where role = 'admin' or test_owner_id is not null or is_internal or marked_test)`,
+            sql`${purchases.userId} not in (select id from users where role = 'admin' or test_owner_id is not null or is_internal or marked_test or ${testEmailDomainSql()})`,
             gte(purchases.paidAt, from),
             lt(purchases.paidAt, to),
           ),

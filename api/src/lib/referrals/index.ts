@@ -20,6 +20,7 @@
 
 import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { testEmailDomainSql } from "../testMode/testEmailDomain.js";
 import type { Db } from "../sharedAccount/index.js";
 import { REFERRAL_PROGRAM } from "./config.js";
 import {
@@ -176,15 +177,16 @@ export async function recordCommission(db: Db, p: PaymentInput, now = new Date()
     role: string;
     is_internal: boolean;
     marked_test: boolean;
+    test_email: boolean;
     test_owner_id: string | null;
     deleted_at: Date | null;
   }>(
     db,
-    sql`select referred_by_user_id, role, is_internal, marked_test, test_owner_id, deleted_at
+    sql`select referred_by_user_id, role, is_internal, marked_test, ${testEmailDomainSql()} as test_email, test_owner_id, deleted_at
         from users where id = ${p.customerUserId}`,
   );
   if (!c?.referred_by_user_id) return { status: "skipped", reason: "not_referred" };
-  if (c.role === "admin" || c.is_internal || c.marked_test || c.test_owner_id) return { status: "skipped", reason: "not_a_customer" };
+  if (c.role === "admin" || c.is_internal || c.marked_test || c.test_email || c.test_owner_id) return { status: "skipped", reason: "not_a_customer" };
   if (c.referred_by_user_id === p.customerUserId) return { status: "skipped", reason: "self" };
   const [partner] = await rows<{ deleted_at: Date | null }>(db, sql`select deleted_at from users where id = ${c.referred_by_user_id}`);
   if (!partner || partner.deleted_at) return { status: "skipped", reason: "partner_gone" };

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "drizzle-orm";
+import { testEmailDomainSql } from "../lib/testMode/testEmailDomain.js";
 import { z } from "zod";
 import { db } from "../db/index.js";
 import { requireAdminOrAnalyticsToken } from "../auth/adminAccess.js";
@@ -74,7 +75,7 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
             + coalesce((select sum(i.amount_minor) from subscription_invoices i where i.user_id = u.id and i.status = 'paid'), 0)::int
             as revenue_minor
         from users u
-        where u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test and u.deleted_at is null
+        where u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")} and u.deleted_at is null
         order by u.created_at desc
       `)
     ).rows;
@@ -146,7 +147,7 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
           count(c.launched_at)::int as launched,
           coalesce(sum((select sum(m.views) from campaign_daily_metrics m where m.campaign_id = c.id)), 0)::bigint as views
         from campaigns c join users u on u.id = c.user_id
-        where u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test and u.deleted_at is null
+        where u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")} and u.deleted_at is null
         group by c.business_category
         order by customers desc, campaigns desc
       `)
@@ -159,12 +160,12 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
             p.currency_code, p.amount_minor as amount,
             case when p.created_at > now() - interval '30 days' then p.amount_minor else 0 end as last30
           from purchases p join users u on u.id = p.user_id
-          where ${PAID_PURCHASE} and u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test
+          where ${PAID_PURCHASE} and u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")}
           union all
           select 'Subscriptions', i.currency_code, i.amount_minor,
             case when i.paid_at > now() - interval '30 days' then i.amount_minor else 0 end
           from subscription_invoices i join users u on u.id = i.user_id
-          where i.status = 'paid' and u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test
+          where i.status = 'paid' and u.role = 'advertiser' and u.test_owner_id is null and not u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")}
         ) r group by source, currency_code order by all_time desc
       `)
     ).rows.map((r) => ({
@@ -222,7 +223,7 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
           (coalesce((select sum(p.amount_minor) from purchases p where p.user_id = u.id and ${PAID_PURCHASE} and p.created_at > now() - interval '30 days'), 0)
             + coalesce((select sum(i.amount_minor) from subscription_invoices i where i.user_id = u.id and i.status = 'paid' and i.paid_at > now() - interval '30 days'), 0))::int as last30_minor
         from users u
-        where u.is_internal and not u.marked_test and u.deleted_at is null
+        where u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")} and u.deleted_at is null
         order by u.internal_label nulls last, u.email
       `)
     ).rows.map((r) => ({
@@ -307,12 +308,12 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
           (select max(m.date)::text from campaign_daily_metrics m where m.campaign_id = c.id and m.clicks > 0) as last_click,
           (select sum(v.visits) from campaign_site_visits v where v.campaign_id = c.id and v.day > current_date - ${days}::int) as visits,
           (select count(*) from users s where s.signup_campaign_id = c.id and s.role = 'advertiser' and s.deleted_at is null
-             and s.test_owner_id is null and not s.is_internal and not s.marked_test)::int as signups,
+             and s.test_owner_id is null and not s.is_internal and not s.marked_test and not ${testEmailDomainSql("s.email")})::int as signups,
           (select count(*) from users s where s.signup_campaign_id = c.id and s.signup_conversion_status = 'sent')::int as conv_sent,
           (select count(*) from users s where s.signup_campaign_id = c.id and s.signup_conversion_status = 'rejected')::int as conv_rejected,
           (select count(*) from users s where s.signup_campaign_id = c.id and s.signup_conversion_status = 'failed')::int as conv_failed
         from campaigns c join users u on u.id = c.user_id
-        where u.is_internal and not u.marked_test and u.deleted_at is null and c.google_campaign_resource_name is not null
+        where u.is_internal and not u.marked_test and not ${testEmailDomainSql("u.email")} and u.deleted_at is null and c.google_campaign_resource_name is not null
         order by c.created_at desc
       `)
     ).rows;
@@ -366,6 +367,9 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
   //             PLUS accounts an admin marked as test (users.marked_test,
   //             0046: they keep their login; `markedByAdmin`). A marked
   //             account that is also internal counts here, not as internal.
+  //             PLUS accounts on a test email domain (example.com/.org/.net
+  //             and subdomains, *.invalid; lib/testMode/testEmailDomain,
+  //             decided from the email at query time; `testEmailDomain`).
   //   internal  3PandaLabs' own accounts (users.is_internal, 0032) and the
   //             product labels they advertise (no customer data)
   //   real      every other advertiser, i.e. exactly the `customers` of
@@ -382,18 +386,19 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
         name: string | null;
         created_at: Date | string;
         grp: "real" | "test" | "internal" | "admins";
-        sub: "created" | "marked" | null;
+        sub: "created" | "marked" | "domain" | null;
         label: string | null;
       }>(sql`
         select email, coalesce(nullif(business_name, ''), nullif(display_name, '')) as name, created_at,
           case
             when role = 'admin' then 'admins'
-            when test_owner_id is not null or marked_test then 'test'
+            when test_owner_id is not null or marked_test or ${testEmailDomainSql()} then 'test'
             when is_internal then 'internal'
             else 'real'
           end as grp,
           case when role = 'advertiser' and test_owner_id is not null then 'created'
-               when role = 'advertiser' and marked_test then 'marked' end as sub,
+               when role = 'advertiser' and marked_test then 'marked'
+               when role = 'advertiser' then 'domain' end as sub,
           internal_label as label
         from users
         where deleted_at is null
@@ -408,16 +413,18 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
     };
     let created = 0;
     let marked = 0;
+    let domain = 0;
     for (const a of accounts) {
       // Admin rows are never counted as test, whatever their flags.
       if (a.grp === "test") {
         if (a.sub === "created") created++;
         else if (a.sub === "marked") marked++;
+        else if (a.sub === "domain") domain++;
         else continue;
       }
       const reason =
         a.grp === "admins" ? "admin"
-        : a.grp === "test" ? (a.sub === "created" ? "created by admin" : "marked as test")
+        : a.grp === "test" ? (a.sub === "created" ? "created by admin" : a.sub === "marked" ? "marked as test" : "test email domain")
         : a.grp === "internal" ? (a.label ? `internal product (${a.label})` : "internal product")
         : "customer";
       members[a.grp].push({
@@ -427,7 +434,7 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
         reason,
       });
     }
-    const totals = { real: members.real.length, created, marked, internal: members.internal.length, admins: members.admins.length };
+    const totals = { real: members.real.length, created, marked, domain, internal: members.internal.length, admins: members.admins.length };
     const byOwner = (
       await db.execute<{ owner_email: string | null; count: number }>(sql`
         select o.email as owner_email, count(*)::int as count
@@ -441,7 +448,7 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
       await db.execute<{ label: string | null; count: number }>(sql`
         select internal_label as label, count(*)::int as count
         from users
-        where role = 'advertiser' and test_owner_id is null and not marked_test and is_internal and deleted_at is null
+        where role = 'advertiser' and test_owner_id is null and not marked_test and not ${testEmailDomainSql()} and is_internal and deleted_at is null
         group by internal_label
         order by internal_label nulls last
       `)
@@ -450,9 +457,10 @@ export async function adminInsightsRoutes(app: FastifyInstance) {
       generatedAt: new Date().toISOString(),
       real: totals.real,
       test: {
-        total: totals.created + totals.marked,
+        total: totals.created + totals.marked + totals.domain,
         createdByAdmins: totals.created,
         markedByAdmin: totals.marked,
+        testEmailDomain: totals.domain,
         byOwner,
       },
       internal: { total: totals.internal, labels },
