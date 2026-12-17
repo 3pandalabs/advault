@@ -45,7 +45,6 @@ const DEMOS = [
   { src: "/demo/realty.mp4", poster: "/demo/realty.jpg", title: "Real estate agent", note: "Just listed + open house" },
   { src: "/demo/salon.mp4", poster: "/demo/salon.jpg", title: "Hair salon", note: "$10 off first cut" },
   { src: "/demo/dentist.mp4", poster: "/demo/dentist.jpg", title: "Dentist", note: "$49 new patient exam" },
-  { src: "/demo/bakery.mp4", poster: "/demo/bakery.jpg", title: "Bakery", note: "$2 off coffee + pastry" },
   { src: "/demo/advault.mp4", poster: "/demo/advault.jpg", title: "AdVault itself", note: "Our own ad" },
 ];
 
@@ -54,7 +53,6 @@ const HERO = [
   { poster: "/demo/salon.jpg", name: "Hair salon", offer: "$10 off your first cut", area: "Shown in 78704, 78702 (TX)" },
   { poster: "/demo/realty.jpg", name: "Real estate", offer: "Open house this Sunday", area: "Shown near the listing" },
   { poster: "/demo/dentist.jpg", name: "Dentist", offer: "$49 new patient exam", area: "Shown in 3 ZIP codes" },
-  { poster: "/demo/bakery.jpg", name: "Bakery", offer: "$2 off coffee + pastry", area: "Shown within your area" },
   { poster: "/demo/advault.jpg", name: "AdVault", offer: "Your ad, made for you", area: "Shown to people nearby" },
 ];
 const SLOT = 4;
@@ -180,7 +178,7 @@ export default function LandingPage() {
         />
         <div className="av-machine mt-14 grid items-center gap-10 lg:grid-cols-[1fr_auto_1fr]">
           <div className="relative mx-auto flex h-64 w-full max-w-sm items-center justify-center">
-            {["/demo/realty.jpg", "/demo/bakery.jpg", "/demo/advault.jpg"].map((src, i) => (
+            {["/demo/realty.jpg", "/demo/salon.jpg", "/demo/advault.jpg"].map((src, i) => (
               <div
                 key={src}
                 className="av-photo absolute w-36 rounded-md bg-white p-2 pb-7 shadow-2xl sm:w-40"
@@ -237,7 +235,7 @@ export default function LandingPage() {
         <div className="mt-10 overflow-x-auto pb-6">
           <div className="mx-auto flex w-max gap-5 px-6">
             {DEMOS.map((d, i) => (
-              <figure key={d.src} className="av-reel w-52 shrink-0 sm:w-56" style={{ rotate: `${[-2, 1.5, -1, 2, -1.5][i]}deg` }}>
+              <figure key={d.src} className="av-reel w-52 shrink-0 sm:w-56" style={{ rotate: `${[-2, 1.5, -1, 2][i]}deg` }}>
                 <div className="rounded-[1.8rem] border border-white/15 bg-zinc-900 p-1.5 shadow-2xl">
                   <video
                     src={d.src}
