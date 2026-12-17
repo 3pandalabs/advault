@@ -58,8 +58,8 @@
 @keyframes av-rot {
   0% { opacity: 0; }
   2% { opacity: 1; }
-  20% { opacity: 1; }
-  22% { opacity: 0; }
+  25% { opacity: 1; }
+  27% { opacity: 0; }
   100% { opacity: 0; }
 }
 /* Text never overlaps the next slot's text. */
@@ -67,15 +67,15 @@
 @keyframes av-rot-text {
   0%, 2% { opacity: 0; transform: translateY(10px) scale(.96); }
   4.5% { opacity: 1; transform: translateY(0) scale(1); }
-  18.5% { opacity: 1; transform: translateY(0) scale(1); }
-  20%, 100% { opacity: 0; transform: translateY(-6px) scale(1); }
+  23.5% { opacity: 1; transform: translateY(0) scale(1); }
+  25%, 100% { opacity: 0; transform: translateY(-6px) scale(1); }
 }
 /* Progress bar fills across each slot. */
 .av-rot-bar { animation-name: av-rot-bar; transform-origin: left; }
 @keyframes av-rot-bar {
   0% { opacity: 1; transform: scaleX(0); }
-  20% { opacity: 1; transform: scaleX(1); }
-  20.01%, 100% { opacity: 0; transform: scaleX(1); }
+  25% { opacity: 1; transform: scaleX(1); }
+  25.01%, 100% { opacity: 0; transform: scaleX(1); }
 }
 .av-kenburns { animation: av-kenburns 8s ease-out infinite alternate; }
 @keyframes av-kenburns { from { transform: scale(1.14); } to { transform: scale(1); } }
