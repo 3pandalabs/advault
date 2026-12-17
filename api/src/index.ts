@@ -39,6 +39,7 @@ import { startWebsiteSweep } from "./lib/websiteFee/index.js";
 import { startSiteVideoSweep } from "./lib/siteVideo/index.js";
 import { launchRoutes } from "./routes/launch.js";
 import { metaAdsRoutes } from "./routes/metaAds.js";
+import { indiaPilotRoutes } from "./routes/indiaPilot.js";
 import { campaignRunStateRoutes } from "./routes/campaignRunState.js";
 import { startPlanBillingSweep } from "./lib/planBilling/index.js";
 import { metricsRoutes } from "./routes/metrics.js";
@@ -197,6 +198,8 @@ await app.register(youtubeRoutes);
 await app.register(launchRoutes);
 // Meta (Facebook + Instagram) ads, admin-only and off unless META_ADS_MODE=admin.
 await app.register(metaAdsRoutes);
+// India pilot step 1 (lib/india): admin-only preview, off unless INDIA_PILOT_MODE=admin.
+await app.register(indiaPilotRoutes);
 await app.register(campaignRunStateRoutes);
 await app.register(metricsRoutes);
 

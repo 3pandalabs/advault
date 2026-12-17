@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, register, setTokens } from "@/lib/api/browser";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,9 @@ import { DEFAULT_COUNTRY_CODE, composePhone, looksLikePhone } from "@/lib/phone"
 
 export default function SignupPage() {
   const router = useRouter();
+  // India pilot: the page they sign up on fixes the account's region for good.
+  // Sent only from /in/*; the API ignores it unless the pilot is on.
+  const onIndiaPage = (usePathname() ?? "").startsWith("/in/");
   const [form, setForm] = useState({
     email: "",
     password: "",
@@ -73,6 +76,7 @@ export default function SignupPage() {
         // referralCode: the partner link that brought this browser here (3pl_ref cookie, 60 days).
         referralCode: currentReferralCode(),
         ...(phone ? { phone, whatsappOptIn } : {}),
+        ...(onIndiaPage ? { region: "IN" as const } : {}),
       };
       const tokens = await register(input);
       setTokens(tokens.accessToken, tokens.refreshToken);
@@ -87,7 +91,9 @@ export default function SignupPage() {
       setError(
         err instanceof ApiError && err.code === "registration_failed"
           ? "That account could not be created. If you already have one, log in instead."
-          : err instanceof ApiError && err.code === "invalid_phone"
+          : err instanceof ApiError && err.code === "india_pilot_not_open"
+            ? "The India pilot is not open for sign-ups yet."
+            : err instanceof ApiError && err.code === "invalid_phone"
             ? "That mobile number doesn't look right. Include the country code, for example +1 (201) 555-0123."
             : "Could not create your account. Please try again.",
       );

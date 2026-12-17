@@ -1,3 +1,4 @@
+import { offeredModesForRegion, regionOf } from "../lib/india/policy.js";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -48,6 +49,12 @@ function currentOfferedModes() {
     configured: process.env.ADVAULT_BILLING_MODES,
     mccConfigured: isMccConfigured(),
   });
+}
+
+/** Same, for one user: an IN account (India pilot) is never offered "platform" (lib/india/policy). */
+async function offeredModesForUser(userId: string) {
+  const [u] = await db.select({ region: users.region }).from(users).where(eq(users.id, userId)).limit(1);
+  return offeredModesForRegion(regionOf(u?.region), currentOfferedModes());
 }
 
 // A stored Google Ads refresh token authorises spending an advertiser's money.
@@ -119,7 +126,7 @@ export async function adAccountRoutes(app: FastifyInstance) {
 
     // With both modes offered the advertiser must have chosen. Defaulting here
     // would silently put one of them on our credit card.
-    const resolved = resolveRequestedMode(body.data.billingMode, currentOfferedModes());
+    const resolved = resolveRequestedMode(body.data.billingMode, await offeredModesForUser(req.userId!));
     if (!resolved.ok) return reply.code(400).send({ error: resolved.code });
     const billingMode: BillingMode = resolved.mode;
 
@@ -323,8 +330,8 @@ export async function adAccountRoutes(app: FastifyInstance) {
   // With one mode offered there is nothing to ask, and asking anyway is a
   // question with one answer.
   // ---------------------------------------------------------------------
-  app.get("/ad-accounts/billing-options", async () => {
-    const offered = currentOfferedModes();
+  app.get("/ad-accounts/billing-options", async (req) => {
+    const offered = await offeredModesForUser(req.userId!);
     return {
       modes: offeredModeList(offered),
       prompt: shouldPromptForMode(offered),
@@ -439,7 +446,7 @@ export async function adAccountRoutes(app: FastifyInstance) {
       const account = await loadOwnedAdAccount(req.params.adAccountId, req.userId!, reply);
       if (!account) return;
 
-      const decision = canSwitchMode(account, body.data.billingMode, currentOfferedModes());
+      const decision = canSwitchMode(account, body.data.billingMode, await offeredModesForUser(req.userId!));
       if (!decision.ok) {
         return reply.code(decision.code === "same_mode" ? 200 : 409).send(
           decision.code === "same_mode" ? toPublicAdAccount(account) : { error: decision.code },
@@ -513,7 +520,7 @@ export async function adAccountRoutes(app: FastifyInstance) {
       configured: isGoogleAdsConfigured(),
       // Whether AdVault can set up and pay for an account itself, so the
       // campaign page offers one-click setup instead of "connect Google Ads".
-      managedOffered: currentOfferedModes().platform,
+      managedOffered: (await offeredModesForUser(req.userId!)).platform,
       accounts: rows.map(toPublicAdAccount),
     };
   });

@@ -16,7 +16,8 @@ import { loadFont } from "@remotion/google-fonts/Poppins";
 //   - the timeline stretches to durationSeconds instead of a fixed 15 s;
 //   - area and website are optional (a real advertiser may have neither);
 //   - no phone number: we never put a number on screen the advertiser didn't
-//     give us for that purpose, so the end card shows their website instead;
+//     give us for that purpose, so the end card shows their website instead
+//     (India pilot, lib/india/endCard: the advertiser's own +91 number, only when set);
 //   - assets are full URLs served by render.mjs, never staticFile().
 //
 // Poppins covers Latin, the ₹ sign and Devanagari.
@@ -70,6 +71,8 @@ export type OfferAdProps = {
   badges?: string[];
   /** One end-card line from the category extras ("Try our Margherita · $14"). */
   endCardLine?: string;
+  /** India pilot: the advertiser's own +91 number (never an AdVault number). */
+  phone?: string;
   durationSeconds: number;
   width: number;
   height: number;
@@ -459,6 +462,9 @@ const EndCard: React.FC<OfferAdProps & { vertical: boolean }> = (p) => {
       <div style={{ fontFamily, fontWeight: 800, fontSize: 40 * u, color: p.accentColor, textAlign: "center" }}>
         {p.priceText} · {p.itemText.toLowerCase()} · {p.validText.toLowerCase()}
       </div>
+      {p.phone && (
+        <div style={{ fontFamily, fontWeight: 800, fontSize: 52 * u, color: "#fff", textAlign: "center" }}>{p.phone}</div>
+      )}
       {p.endCardLine && (
         <div style={{ fontFamily, fontWeight: 800, fontSize: 40 * u * Math.min(1, 34 / p.endCardLine.length), color: "#fff", textAlign: "center" }}>
           {p.endCardLine}

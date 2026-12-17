@@ -492,3 +492,12 @@ constraint) maps to 400 `invalid_request`.
 
 - `POST /contact` (public) `{name, email, subject, message, website?, site?}` (`site: "3pandalabs"` = the company site's form, emailed to `ORG_CONTACT_EMAIL`, default 3pandas@; 3pandalabs.com is allowed by CORS on this route only) -> 204 once the email is accepted. `website` is a honeypot. 400 invalid, 429 `rate_limited`, 503 `mailer_unavailable`. Signed-in callers (optional bearer) are named in the email. Nothing is stored.
 - `POST /internal/sitevault/contact` (bearer `SITEVAULT_INTERNAL_TOKEN`) `{name, email, subject, message, userId?}` -> 204: SiteVault's contact form, emailed to `SITEVAULT_CONTACT_EMAIL` (default sitevault@). Same hourly total as `POST /contact`.
+
+
+## India pilot (admin-only, INDIA_PILOT_MODE=off|admin; docs/india-pilot.md)
+
+- `GET /india-pilot/status` (auth): `{ enabled, region }`; `enabled` only for admins / admin test customers in mode admin.
+- `GET /admin/india-pilot` (admin): flag state, limits, test customers. 404 when mode is off, 403 for non-admins.
+- `POST /admin/india-pilot/test-customers` (admin): new region IN test customer `{ name, phone? }`.
+- `POST /admin/india-pilot/test-customers/:id/region` (admin): `{ region }`, own test customers only, 409 `region_locked` after a campaign.
+- `POST /auth/register` takes `region`; `GET /auth/me` returns it. IN accounts: INR campaigns with the India floor, customer billing only, every AdVault charge path refuses with 403 `india_pilot_no_charge`.
