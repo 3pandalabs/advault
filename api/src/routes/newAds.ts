@@ -1,3 +1,4 @@
+import { assertAdvaultMayCharge } from "../lib/india/chargeGuard.js";
 import { and, desc, eq, ne, notInArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -133,6 +134,7 @@ export async function newAdRoutes(app: FastifyInstance) {
       const totalMinor = quote.amountMinor + addonMinor;
       // A free ad (launch offer) skips checkout: there is nothing to charge.
       // It is marked paid at once, which writes no ledger rows for $0.
+      if (totalMinor !== 0) await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
       const provider = totalMinor === 0 ? null : providerFor(quote.currency);
       const purchase = await createPurchase({
         userId: req.userId!,

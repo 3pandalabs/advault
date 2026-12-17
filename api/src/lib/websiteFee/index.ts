@@ -1,3 +1,4 @@
+import { assertAdvaultMayCharge } from "../india/chargeGuard.js";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { campaigns, purchases, users } from "../../db/schema.js";
@@ -36,6 +37,7 @@ export const feeDisplay = (fee: AddOn) => formatMinor(fee.priceMinor, fee.curren
 
 /** A Stripe checkout for the campaign's unpaid site. */
 export async function startWebsiteCheckout(args: { userId: string; campaignId: string; slug: string; fee: WebsiteFee }) {
+  await assertAdvaultMayCharge(args.userId); // India pilot: AdVault never charges an IN account
   const provider = providerFor(args.fee.currency);
   const purchase = await createPurchase({
     userId: args.userId,

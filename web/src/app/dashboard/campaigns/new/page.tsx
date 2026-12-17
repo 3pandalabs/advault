@@ -1,5 +1,6 @@
 "use client";
 
+import { INDIA_MAX_DAILY_BUDGET_INR, INDIA_MIN_DAILY_BUDGET_INR, inr, monthlyEquivalentInr } from "@/lib/india";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -171,6 +172,10 @@ export default function NewCampaignPage() {
   // "Add to your ad budget": only picked here (nothing is charged in the
   // wizard); the campaign page's budget card starts on this amount.
   const [topupCents, setTopupCents] = useState<number>(5_000);
+  // India pilot (admin preview, lib/india): an IN-region account budgets in
+  // rupees per day (paise on the wire) and may pick a voiceover language.
+  const [isIndia, setIsIndia] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState<"en-IN" | "hi" | "te">("en-IN");
   // Set while the API writes the script for a free/admin ad (~20 s).
   const [writingSince, setWritingSince] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -297,6 +302,10 @@ export default function NewCampaignPage() {
     getMe()
       .then((me) => {
         setIsAdmin(actsAsAdmin(me));
+        if (me.region === "IN") {
+          setIsIndia(true);
+          setForm((f) => ({ ...f, dailyBudget: String(INDIA_MIN_DAILY_BUDGET_INR) }));
+        }
         setIsInternal(me.isInternal === true);
         const testing = me.isTestCustomer === true || (me.role === "admin" && me.testAsCustomer === true);
         setTestMode(testing);
@@ -372,8 +381,9 @@ export default function NewCampaignPage() {
   const bathsValid = form.baths.trim() === "" || /^\d{1,2}(\.5)?$/.test(form.baths.trim());
   const realtyValid = !isHome || ((isSold || ohValid) && bedsValid && bathsValid);
   const budgetCents = parseDollarsToCents(form.dailyBudget);
-  const budgetOutOfRange =
-    budgetCents !== null && (budgetCents < MIN_DAILY_BUDGET_CENTS || budgetCents > MAX_DAILY_BUDGET_CENTS);
+  const budgetOutOfRange = isIndia
+    ? budgetCents !== null && (budgetCents < INDIA_MIN_DAILY_BUDGET_INR * 100 || budgetCents > INDIA_MAX_DAILY_BUDGET_INR * 100)
+    : budgetCents !== null && (budgetCents < MIN_DAILY_BUDGET_CENTS || budgetCents > MAX_DAILY_BUDGET_CENTS);
 
   // A phone or tablet (touch-first screen): offer "Take photo" beside the picker.
   // False on the server and during hydration, so the markup matches.
@@ -458,6 +468,7 @@ export default function NewCampaignPage() {
           : null,
         radiusMiles: Number(form.radiusMiles),
         dailyBudgetCents,
+        ...(isIndia ? { currencyCode: "INR" as const, voiceLanguage } : {}),
         runDays,
         audienceFilters: filtersForSave(audienceFilters, housing),
         realty: !housing
@@ -1282,6 +1293,39 @@ export default function NewCampaignPage() {
               </div>
             </div>
 
+            {isIndia ? (
+              <div className="space-y-4 rounded-lg border border-sky-400/30 bg-sky-400/10 p-4">
+                <p className="text-sm font-medium text-sky-100">India pilot (admin preview): free, you pay Google directly</p>
+                <div>
+                  <Label htmlFor="dailyBudgetInr">Daily budget (Rs)</Label>
+                  <Input
+                    id="dailyBudgetInr"
+                    inputMode="numeric"
+                    value={form.dailyBudget}
+                    onChange={set("dailyBudget")}
+                  />
+                  <FieldHint>
+                    {budgetOutOfRange
+                      ? `Between ${inr(INDIA_MIN_DAILY_BUDGET_INR)} and ${inr(INDIA_MAX_DAILY_BUDGET_INR)} a day.`
+                      : `About ${inr(monthlyEquivalentInr(Number(form.dailyBudget) || 0))} a month. Minimum ${inr(INDIA_MIN_DAILY_BUDGET_INR)} a day. AdVault charges nothing; your own card pays Google.`}
+                  </FieldHint>
+                </div>
+                <div>
+                  <Label htmlFor="voiceLanguage">Voiceover language</Label>
+                  <select
+                    id="voiceLanguage"
+                    value={voiceLanguage}
+                    onChange={(e) => setVoiceLanguage(e.target.value as "en-IN" | "hi" | "te")}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-white/15 bg-white/5 px-3 text-sm text-zinc-100"
+                  >
+                    <option value="en-IN">English</option>
+                    <option value="hi">Hindi (pending: needs native review)</option>
+                    <option value="te">Telugu (pending: needs native review)</option>
+                  </select>
+                  <FieldHint>Hindi and Telugu voiceovers are not generated yet. Choosing one only records the request.</FieldHint>
+                </div>
+              </div>
+            ) : (
             <div>
               <Label>Choose your monthly ad budget</Label>
               <div className="mt-1.5">
@@ -1293,6 +1337,7 @@ export default function NewCampaignPage() {
                 />
               </div>
             </div>
+            )}
 
 
             <div>

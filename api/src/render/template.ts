@@ -98,6 +98,8 @@ async function audioSeconds(path: string): Promise<number | null> {
 }
 
 export type TemplateInputs = {
+  /** India pilot: the advertiser's own "+91 98765 43210" for the end card (lib/india/endCard). */
+  endCardPhone?: string | null;
   workDir: string;
   script: AdScript;
   aspectRatio: AspectRatio;
@@ -183,6 +185,7 @@ export async function renderTemplate(input: TemplateInputs, log: (msg: string, e
     badges: (script.badges ?? []).slice(0, 4),
     // Category extras (lib/categories/extras): one end-card line.
     endCardLine: script.endCardLine,
+    phone: input.endCardPhone ?? undefined,
     durationSeconds,
     width,
     height,

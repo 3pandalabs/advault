@@ -13,6 +13,7 @@ const TABS = [
   { href: "/dashboard/admin/reports", label: "Reports & wording" },
   { href: "/dashboard/admin/users", label: "Users & admins" },
   { href: "/dashboard/admin/internal-campaigns", label: "Internal campaigns" },
+  { href: "/dashboard/admin/india-pilot", label: "India pilot" },
 ] as const;
 
 function isActive(pathname: string, href: string): boolean {

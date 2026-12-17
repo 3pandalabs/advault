@@ -7,6 +7,10 @@ import { db } from "../db/index.js";
 import { campaigns, creatives, purchases, users } from "../db/schema.js";
 import { loadCampaignForViewer, loadOwnedCampaign } from "../lib/ownership.js";
 import { budgetBelowMinimum } from "../lib/pricing/index.js";
+import { INDIA_MAX_DAILY_BUDGET_PAISE } from "../lib/india/env.js";
+import { checkIndiaDailyBudget } from "../lib/india/budget.js";
+import { planVoiceover } from "../lib/india/voice.js";
+import { isIndiaRegion } from "../lib/india/policy.js";
 import { realtySchema } from "../lib/realty/index.js";
 import { claimBlock } from "../lib/categories/claims.js";
 import { categoryKey } from "../lib/categories/key.js";
@@ -84,7 +88,11 @@ const campaignFields = z.object({
   // campaign then failed at launch with BUDGET_BELOW_PER_DAY_MINIMUM (found
   // by a validateOnly dry run, 2026-11-19). The $500/day ceiling is a
   // guardrail against a mistyped budget, not a product limit.
-  dailyBudgetCents: z.number().int().min(100).max(50_000),
+  // The 50,000 cap is USD ($500/day): enforced below for non-INR. INR (India
+  // pilot) allows up to Rs 5,000/day, checked in lib/india/budget.
+  dailyBudgetCents: z.number().int().min(100).max(INDIA_MAX_DAILY_BUDGET_PAISE),
+  // India pilot voiceover language (lib/india/voice). Only honored for IN accounts.
+  voiceLanguage: z.enum(["en-IN", "hi", "te"]).nullish(),
   currencyCode: z.string().length(3).default("USD"),
   // How long the ad runs: 7 or 14 days, null/absent = always on (migration
   // 0033). Launch sends Google an end date for 7/14 (runEndDate in lib/pricing).
@@ -122,6 +130,9 @@ export const campaignInput = campaignFields
     beforeAfter: beforeAfterInputSchema.nullish(),
   })
   .superRefine((v, ctx) => {
+  if (v.currencyCode !== "INR" && v.dailyBudgetCents > 50_000) {
+    ctx.addIssue({ code: "custom", path: ["dailyBudgetCents"], message: "must be at most 50000 (minor units)" });
+  }
   const below = budgetBelowMinimum(v.dailyBudgetCents, v.currencyCode);
   if (below) {
     ctx.addIssue({
@@ -205,6 +216,22 @@ export async function campaignRoutes(app: FastifyInstance) {
     const claim = blockedClaim(body.businessCategory, body.offerDetails);
     if (claim) return reply.code(400).send(claim);
 
+    // India pilot (lib/india): an IN account is always INR, with the India
+    // floor, and may pick a voiceover language (stub: records "pending").
+    // Anyone else keeps the US behaviour exactly; a language is ignored.
+    const [owner] = await db.select({ region: users.region }).from(users).where(eq(users.id, req.userId!)).limit(1);
+    let voice: { voiceLanguage: string | null; voiceStatus: string | null } = { voiceLanguage: null, voiceStatus: null };
+    if (isIndiaRegion(owner?.region)) {
+      body.currencyCode = "INR";
+      const india = checkIndiaDailyBudget(body.dailyBudgetCents);
+      if (!india.ok) return reply.code(400).send(india);
+      const step = planVoiceover(body.voiceLanguage);
+      voice = { voiceLanguage: body.voiceLanguage ?? null, voiceStatus: step.status === "pending" ? step.reason : null };
+    } else if (body.currencyCode === "INR" && body.dailyBudgetCents > 50_000) {
+      return reply.code(400).send({ error: "budget_above_maximum", detail: "Daily budget is too high." });
+    }
+    delete body.voiceLanguage;
+
     // What shapes the first ad, checked exactly like the PUT routes.
     const badges = badgesIn ? checkBadges(body.businessCategory, badgesIn) : null;
     if (badges && !badges.ok) return reply.code(400).send({ error: badges.error, detail: badges.detail });
@@ -220,6 +247,7 @@ export async function campaignRoutes(app: FastifyInstance) {
       .insert(campaigns)
       .values({
         ...body,
+        ...voice,
         badges: badgeSel,
         badgesAttestedAt: badgeSel ? now : null,
         badgesAttestedBy: badgeSel ? req.userId! : null,
@@ -344,6 +372,26 @@ export async function campaignRoutes(app: FastifyInstance) {
       if ((body.audienceFilters !== undefined || body.adSchedule !== undefined) && campaign.googleCampaignResourceName) {
         return reply.code(409).send({ error: "campaign_already_launched" });
       }
+      // India pilot: an IN account stays INR with the India floor; a voice
+      // language is only ever recorded as "pending" (no audio). Non-IN accounts
+      // cannot set one.
+      const [patchOwner] = await db.select({ region: users.region }).from(users).where(eq(users.id, campaign.userId)).limit(1);
+      const patchIndia = isIndiaRegion(patchOwner?.region);
+      let voicePatch: { voiceLanguage?: string | null; voiceStatus?: string | null } = {};
+      if (patchIndia) {
+        body = { ...body, currencyCode: "INR" };
+        const india = checkIndiaDailyBudget(body.dailyBudgetCents ?? campaign.dailyBudgetCents);
+        if (!india.ok && (body.dailyBudgetCents !== undefined || campaign.currencyCode !== "INR")) {
+          return reply.code(400).send(india);
+        }
+        if (body.voiceLanguage !== undefined) {
+          const step = planVoiceover(body.voiceLanguage);
+          voicePatch = { voiceLanguage: body.voiceLanguage ?? null, voiceStatus: step.status === "pending" ? step.reason : null };
+        }
+      } else if ((body.dailyBudgetCents ?? campaign.dailyBudgetCents) > 50_000 && (body.currencyCode ?? campaign.currencyCode) !== "INR") {
+        return reply.code(400).send({ error: "budget_above_maximum", detail: "Daily budget is too high." });
+      }
+      delete body.voiceLanguage;
       // Same floor as create, against the row as it will be.
       const below = budgetBelowMinimum(
         body.dailyBudgetCents ?? campaign.dailyBudgetCents,
@@ -377,6 +425,7 @@ export async function campaignRoutes(app: FastifyInstance) {
         .set({
           ...categoryReset,
           ...body,
+          ...voicePatch,
           ...(body.audienceFilters !== undefined ? { audienceFilters: targeting.audienceFilters } : {}),
           ...(body.adSchedule !== undefined ? { adSchedule: normalizeAdSchedule(body.adSchedule), scheduleMode: "custom" as const } : {}),
           updatedAt: new Date(),

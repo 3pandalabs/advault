@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
-import { purchases } from "../../db/schema.js";
+import { purchases, users } from "../../db/schema.js";
 import { formatMinor, freeFirstAd } from "../pricing/index.js";
 import { quoteFor, type Quote } from "../cinematic/index.js";
 import { billingIdentity } from "../testMode/index.js";
@@ -21,6 +21,10 @@ export type NewAdQuote = Quote & { freeLaunchOffer: boolean };
 /** The $10 ad, or $0 while the launch offer has places and this is their first. */
 export async function quoteNewAd(userId: string): Promise<NewAdQuote> {
   const quote = await quoteFor(userId, "new_ad");
+  // India pilot (lib/india): free. AdVault charges nothing; no purchase is paid
+  // and no provider is reached (amountMinor 0 skips checkout in routes/newAds).
+  const [region] = await db.select({ region: users.region }).from(users).where(eq(users.id, userId)).limit(1);
+  if (region?.region === "IN") return { ...quote, amountMinor: 0, freeLaunchOffer: false };
   const [mine] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(purchases)
