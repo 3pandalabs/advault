@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
@@ -32,12 +32,20 @@ type MetaCaller = { allowed: boolean; admin: boolean };
 
 async function metaCaller(userId: string): Promise<MetaCaller> {
   const [me] = await db
-    .select({ role: users.role, deletedAt: users.deletedAt, testAsCustomer: users.testAsCustomer, isInternal: users.isInternal })
+    .select({
+      role: users.role,
+      deletedAt: users.deletedAt,
+      testAsCustomer: users.testAsCustomer,
+      isInternal: users.isInternal,
+      metaAdsEnabled: users.metaAdsEnabled,
+    })
     .from(users)
     .where(eq(users.id, userId));
   return metaCallerDecision(
     metaAdsMode(),
-    me ? { role: me.role, isInternal: me.isInternal, testAsCustomer: me.testAsCustomer, deleted: !!me.deletedAt } : null,
+    me
+      ? { role: me.role, isInternal: me.isInternal, testAsCustomer: me.testAsCustomer, deleted: !!me.deletedAt, metaAdsEnabled: me.metaAdsEnabled }
+      : null,
   );
 }
 
@@ -58,7 +66,7 @@ async function loadMetaCampaign(campaignId: string, req: FastifyRequest, reply: 
   const adminId = req.userId!;
   const isAdmin = callers.get(req)?.admin === true;
   const [row] = await db
-    .select({ campaign: campaigns, ownerInternal: users.isInternal, ownerRole: users.role })
+    .select({ campaign: campaigns, ownerInternal: users.isInternal, ownerRole: users.role, ownerAllowlisted: users.metaAdsEnabled })
     .from(campaigns)
     .innerJoin(users, eq(users.id, campaigns.userId))
     .where(eq(campaigns.id, campaignId))
@@ -68,7 +76,9 @@ async function loadMetaCampaign(campaignId: string, req: FastifyRequest, reply: 
     return null;
   }
   const allowed =
-    row.campaign.userId === adminId || (isAdmin && (row.ownerInternal || row.ownerRole === "admin"));
+    row.campaign.userId === adminId ||
+    (isAdmin &&
+      (row.ownerInternal || row.ownerRole === "admin" || (metaAdsMode() === "allowlist" && row.ownerAllowlisted)));
   if (!allowed) {
     // Same 404 as a missing row: no oracle for other customers' campaign ids.
     reply.code(404).send({ error: "not_found" });
@@ -257,7 +267,12 @@ export async function metaAdsRoutes(app: FastifyInstance) {
       })
       .from(campaigns)
       .innerJoin(users, eq(users.id, campaigns.userId))
-      .where(and(eq(users.isInternal, true), where))
+      .where(
+        and(
+          metaAdsMode() === "allowlist" ? or(eq(users.isInternal, true), eq(users.metaAdsEnabled, true)) : eq(users.isInternal, true),
+          where,
+        ),
+      )
       .orderBy(desc(campaigns.metaApprovalRequestedAt))
       .limit(100);
     return { status, approvals: rows.map(({ ownerEmail, ownerLabel, ...r }) => ({ ...r, owner: ownerLabel || ownerEmail })) };
@@ -291,6 +306,38 @@ export async function metaAdsRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  // ---- Admin: the customer allowlist (allowlist mode only) --------------------
+  // Admin-managed, never self-serve. Setting this does nothing unless
+  // META_ADS_MODE=allowlist, and turning it off does NOT pause running ads.
+  app.get("/admin/meta-allowlist", adminOnly, async (_req, reply) => {
+    if (!isMetaAdsEnabled()) return reply.code(403).send({ error: "meta_ads_not_enabled" });
+    const rows = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(and(eq(users.metaAdsEnabled, true), isNull(users.deletedAt)))
+      .limit(200);
+    return { mode: metaAdsMode(), users: rows };
+  });
+
+  const allowBody = z.object({ email: z.string().trim().toLowerCase().email().max(254), enabled: z.boolean() });
+
+  app.post("/admin/meta-allowlist", { ...adminOnly, schema: { body: allowBody } }, async (req, reply) => {
+    if (!isMetaAdsEnabled()) return reply.code(403).send({ error: "meta_ads_not_enabled" });
+    const b = req.body as z.infer<typeof allowBody>;
+    const [u] = await db
+      .select({ id: users.id, role: users.role, isInternal: users.isInternal, testOwnerId: users.testOwnerId, deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.email, b.email))
+      .limit(1);
+    if (!u || u.deletedAt) return reply.code(404).send({ error: "not_found" });
+    // Admins and internal accounts already have access; test customers never get Meta.
+    if (u.role === "admin" || u.isInternal) return reply.code(409).send({ error: "already_has_access" });
+    if (u.testOwnerId) return reply.code(409).send({ error: "test_customer" });
+    await db.update(users).set({ metaAdsEnabled: b.enabled }).where(eq(users.id, u.id));
+    req.log.info({ actor: req.userId, target: u.id, enabled: b.enabled }, "meta allowlist changed");
+    return { email: b.email, enabled: b.enabled };
+  });
 
   // ---- Admin: ad account pool --------------------------------------------
   app.get("/admin/meta-ad-accounts", adminOnly, async (_req, reply) => {

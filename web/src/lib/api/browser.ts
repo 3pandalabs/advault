@@ -1189,7 +1189,7 @@ export type MetaCampaignState = {
 };
 
 export const metaAdsStatus = () =>
-  api<{ enabled: boolean; mode?: "admin" | "internal"; allowed?: boolean; admin?: boolean; configured?: boolean }>("/meta-ads/status");
+  api<{ enabled: boolean; mode?: "admin" | "internal" | "allowlist"; allowed?: boolean; admin?: boolean; configured?: boolean }>("/meta-ads/status");
 export const getCampaignMeta = (campaignId: string) =>
   api<MetaCampaignState>(`/campaigns/${campaignId}/meta`);
 export const validateCampaignMeta = (campaignId: string) =>
