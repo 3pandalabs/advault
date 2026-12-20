@@ -1,11 +1,12 @@
-// Meta (Facebook + Instagram) ads for INTERNAL products: admins, and (mode
-// "internal") 3PandaLabs' own internal accounts. Never customers.
+// Meta (Facebook + Instagram) ads: admins, 3PandaLabs' own internal accounts
+// (mode internal) and, only in mode "allowlist", customers an admin invited.
 //
 // Everything reads process.env at call time, never at import, so a test (or a
 // Coolify env change + restart) is the only thing that flips it. Nothing here
 // ever logs or returns a secret value.
 //
 //   META_ADS_MODE            off (default) | admin (admins only) | internal (admins + internal accounts)
+//                            | allowlist (internal + customers an admin invited, users.meta_ads_enabled)
 //   META_ADS_ACCESS_TOKEN    system-user token with ads_management
 //   META_ADS_AD_ACCOUNT_ID   digits only, no "act_"
 //   META_ADS_PAGE_ID         the Facebook Page the ads run as
@@ -21,13 +22,13 @@
 // This is deliberately NOT the WHATSAPP_* token: separate credential, separate
 // blast radius. Setup: infra/meta-ads-setup.md.
 
-export type MetaAdsMode = "off" | "admin" | "internal";
+export type MetaAdsMode = "off" | "admin" | "internal" | "allowlist";
 
 export const DEFAULT_META_API_VERSION = "v21.0";
 
 export function metaAdsMode(): MetaAdsMode {
   const v = (process.env.META_ADS_MODE ?? "").trim().toLowerCase();
-  return v === "admin" || v === "internal" ? v : "off";
+  return v === "admin" || v === "internal" || v === "allowlist" ? v : "off";
 }
 
 export type MetaAdsConfig = {

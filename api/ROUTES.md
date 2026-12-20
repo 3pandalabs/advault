@@ -448,12 +448,21 @@ The campaign is created **PAUSED** at Google. The response's `note` says so, and
 `zipCodesRequested`/`zipCodesTargeted` report how many ZIPs Google actually
 recognised.
 
-## Meta ads (internal products only; `lib/metaAds`, migrations 0055 + 0056)
+## Meta ads (internal products; invited customers only in allowlist mode; `lib/metaAds`, migrations 0055 + 0056 + 0058)
 
 Off unless `META_ADS_MODE=admin` (admins) or `internal` (admins + `users.is_internal`
 accounts on their OWN campaigns). **An ordinary customer account is refused on every
 route below** (403 `admin_role_required`; `/meta-ads/status` says `enabled:false`),
-whatever the mode (`metaCallerDecision`, tested in `routes/metaManaged.test.ts`).
+whatever the mode (`metaCallerDecision`, tested in `routes/metaManaged.test.ts`),
+**except** `META_ADS_MODE=allowlist` (2026-12-19, migration 0058): that is admins +
+internal accounts + a customer whose `users.meta_ads_enabled` an admin set, who gets the
+internal viewer's flow (send for approval, pause, read their own campaign) and nothing
+else. Anyone not invited still gets 403 `admin_role_required`. An invited customer on an
+excluded business type (real estate, credit/financial, employment, politics, health,
+cosmetic/weight loss, alcohol, gambling, crypto, adult, firearms/tobacco/cannabis, MLM,
+or an ad with before/after photos) gets **403 `category_not_available`** with `reason`
+(`lib/metaAds/restricted.ts`) on request-approval, validate (as an issue), draft and
+go-live. Default mode is off; deploying changes nothing.
 Order of checks: signed in, caller allowed (DB role / `is_internal`), flag (403
 `meta_ads_not_enabled`), credentials (503 `meta_ads_not_configured`), campaign owned by
 the caller, or (admin) by an internal account / admin (else 404). Everything is created
@@ -474,11 +483,12 @@ Admin routes (real admin only; internal viewers get 403):
 - `POST /campaigns/:id/meta/go-live` body `{confirm: true}` -> activates a draft. 409 `meta_account_unavailable` when its account is paused/disabled; re-checks category, budget limits and the account's daily cap.
 - `GET /admin/meta-approvals?status=pending|needs_draft|rejected|all` -> approval queue (internal accounts' campaigns).
 - `POST /admin/meta-approvals/:campaignId` body `{decision:"approve", goLive?:boolean}` or `{decision:"reject", reason}` (reason required, max 500, shown to the viewer). Approve creates the PAUSED draft and goes live ONLY with `goLive:true`; if the draft fails the approval stands and approving again retries. 409 `already_reviewed`, 400 `reason_required`, 409 `not_reviewable`. Same state machine as upload review (`lib/uploads/review.ts`).
+- `GET /admin/meta-allowlist` -> `{mode, users:[{email}]}`; `POST /admin/meta-allowlist` body `{email, enabled}` -> `{email, enabled}`. Admin only (403 `admin_role_required`), 403 `meta_ads_not_enabled` while the mode is off, 404 `not_found`, 409 `already_has_access` (admin / internal) or `test_customer`. Only has an effect while `META_ADS_MODE=allowlist`; removing someone does NOT pause their running ads.
 - `GET /admin/meta-ad-accounts` -> `{fallbackToEnv, accounts:[{adAccountId, pageId, instagramActorId, status, dailySpendCapCents, usedCents, headroomCents, notes, source}]}`. Empty pool = the env account (`source:"env"`).
 - `POST /admin/meta-ad-accounts` body `{adAccountId, pageId?, instagramActorId?, dailySpendCapCents?, notes?}` -> 201 (409 `account_exists`).
 - `PATCH /admin/meta-ad-accounts/:adAccountId` body `{status?: active|paused|disabled, dailySpendCapCents?, notes?}`. Paused/disabled accounts are never allocated; ads already on one show `account_problem`.
 
-Special categories: HOUSING for admin/internal owners (`special_ad_categories=[HOUSING]`, no age/gender/ZIP, radius 15-50 miles around the target address); CREDIT / EMPLOYMENT / SOCIAL_ISSUES blocked for everyone (`category_not_available`, "not available yet"); non-internal owners get nothing (`meta_not_available`).
+Special categories: HOUSING for admin/internal owners (`special_ad_categories=[HOUSING]`, no age/gender/ZIP, radius 15-50 miles around the target address); CREDIT / EMPLOYMENT / SOCIAL_ISSUES blocked for everyone (`category_not_available`, "not available yet"); non-internal owners get nothing (`meta_not_available`) unless they are on the allowlist (allowlist mode), where the deny list above applies and HOUSING is refused too.
 
 Status sync: the renderer's hourly Insights sync also reads each ad's `effective_status`, `ad_review_feedback` and `issues_info` (one Graph call per ad account per 50 ads) into `campaigns.meta_effective_status` / `meta_review_feedback`.
 

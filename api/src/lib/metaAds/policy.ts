@@ -1,14 +1,20 @@
 import { isHousingCategory } from "../audience/policy.js";
 import type { MetaAdsMode } from "./env.js";
+import { RESTRICTED_DETAIL, restrictedReason, type RestrictedReason } from "./restricted.js";
 
 // Pure rules for who may use Meta ads and what they may advertise. No db, no
-// fetch. Nothing here ever lets an ordinary customer account through.
+// fetch. An ordinary customer account only gets through as "allowlisted":
+// META_ADS_MODE=allowlist AND an admin set users.meta_ads_enabled.
 
-export type OwnerTier = "admin" | "internal" | "customer";
+export type OwnerTier = "admin" | "internal" | "allowlisted" | "customer";
 
-export function metaOwnerTier(owner: { role: string; isInternal: boolean }): OwnerTier {
+export function metaOwnerTier(
+  owner: { role: string; isInternal: boolean; metaAdsEnabled?: boolean },
+  mode: MetaAdsMode = "off",
+): OwnerTier {
   if (owner.role === "admin") return "admin";
   if (owner.isInternal) return "internal";
+  if (mode === "allowlist" && owner.metaAdsEnabled === true) return "allowlisted";
   return "customer";
 }
 
@@ -17,17 +23,21 @@ export type CallerFacts = {
   isInternal: boolean;
   testAsCustomer: boolean;
   deleted: boolean;
+  /** users.meta_ads_enabled: invited by an admin (only counts in allowlist mode). */
+  metaAdsEnabled?: boolean;
 };
 
 /**
  * Who may use the Meta routes at all. An admin (not testing as a customer)
- * always; an internal non-admin only while META_ADS_MODE=internal; every other
- * account never, whatever the mode.
+ * always; an internal non-admin while META_ADS_MODE is internal or allowlist;
+ * a customer an admin put on the allowlist only while META_ADS_MODE=allowlist;
+ * every other account never, whatever the mode.
  */
 export function metaCallerDecision(mode: MetaAdsMode, c: CallerFacts | null): { allowed: boolean; admin: boolean } {
   if (!c || c.deleted) return { allowed: false, admin: false };
   if (c.role === "admin" && !c.testAsCustomer) return { allowed: true, admin: true };
-  if (mode === "internal" && c.isInternal && c.role !== "admin") return { allowed: true, admin: false };
+  if ((mode === "internal" || mode === "allowlist") && c.isInternal && c.role !== "admin") return { allowed: true, admin: false };
+  if (mode === "allowlist" && c.metaAdsEnabled === true && c.role !== "admin") return { allowed: true, admin: false };
   return { allowed: false, admin: false };
 }
 
@@ -50,7 +60,7 @@ export function detectSpecialCategories(category: string | null | undefined): Sp
 
 export type CategoryPolicy =
   | { ok: true; categories: SpecialCategory[] }
-  | { ok: false; code: "meta_not_available" | "category_not_available"; detail: string };
+  | { ok: false; code: "meta_not_available" | "category_not_available"; detail: string; reason?: RestrictedReason };
 
 export const NOT_AVAILABLE_YET =
   "Ads for credit, jobs and social issues or politics are not available yet on Facebook & Instagram.";
@@ -58,13 +68,27 @@ export const NOT_AVAILABLE_YET =
 /**
  * Special ad categories.
  * - customer accounts: nothing at all.
+ * - allowlisted customers: local non-regulated services only. Refused with
+ *   `category_not_available` + a `reason`: real estate (housing), credit and
+ *   financial products, employment, politics, health, cosmetic / weight loss,
+ *   before/after photos, alcohol, gambling, crypto, adult, MLM and the like
+ *   (restricted.ts).
  * - admin and internal accounts: HOUSING as before (its own targeting rules
  *   live in plan.ts); CREDIT, EMPLOYMENT and SOCIAL_ISSUES are blocked for
  *   everyone with a plain "not available yet".
  */
-export function categoryPolicy(tier: OwnerTier, businessCategory: string | null | undefined): CategoryPolicy {
+export function categoryPolicy(
+  tier: OwnerTier,
+  businessCategory: string | null | undefined,
+  opts: { hasBeforeAfter?: boolean } = {},
+): CategoryPolicy {
   if (tier === "customer") {
     return { ok: false, code: "meta_not_available", detail: "Facebook & Instagram ads are not available for this account yet." };
+  }
+  if (tier === "allowlisted") {
+    const reason = restrictedReason(businessCategory, opts);
+    if (reason) return { ok: false, code: "category_not_available", detail: RESTRICTED_DETAIL[reason], reason };
+    return { ok: true, categories: [] };
   }
   const categories = detectSpecialCategories(businessCategory);
   if (categories.some((c) => c !== "HOUSING")) {

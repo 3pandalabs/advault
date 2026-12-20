@@ -1,6 +1,6 @@
 # Meta (Facebook + Instagram) ads setup
 
-Ads for 3PandaLabs' own products (admins; with `META_ADS_MODE=internal` also our own `is_internal` accounts, on their own campaigns only; never customers). Code: `api/src/lib/metaAds`,
+Ads for 3PandaLabs' own products (admins; with `META_ADS_MODE=internal` also our own `is_internal` accounts, on their own campaigns only; with `allowlist` also customers an admin invited, see "Allowlist mode"; every other customer never). Code: `api/src/lib/metaAds`,
 routes `api/src/routes/metaAds.ts`, migration 0055. Off until you finish this.
 
 Known (non-secret) values: ad account `1171951011894209`, AdVault Facebook Page
@@ -85,7 +85,46 @@ META_ADS_ACCOUNT_DAILY_CAP_CENTS=20000  # default cap for the env account / new 
 META_ADS_BRANDING_LINE=on               # "Ad made with AdVault" line; off removes it
 ```
 
-## Future: customers (NOT built, nothing here is reachable by customers)
+## Allowlist mode: invited customers (PR 1 of the customer plan, 2026-12-19)
+
+`META_ADS_MODE=allowlist` = admins + internal accounts + customers an admin invited
+(`users.meta_ads_enabled`, migration 0058, default false for everyone). Deploying the
+code changes nothing: the mode stays `off` until the env is set, and nobody is invited
+until an admin does it. Invited customers use the same flow as internal accounts: **Send
+for approval**, an admin approves a PAUSED draft, and **Go live** is a separate confirmed
+admin press. Every existing safety (approval of each ad, paused creation, compliance
+gate, takedown) is unchanged.
+
+Invite / remove (admin session only, never self-serve; refused for admins, internal and
+test accounts):
+
+```
+POST /admin/meta-allowlist   {"email": "<account email>", "enabled": true}
+GET  /admin/meta-allowlist   -> who is invited
+```
+
+Refused for invited customers, with 403 `category_not_available` + a `reason`
+(`lib/metaAds/restricted.ts`): real estate (housing special category), credit / financial
+products / insurance, employment, politics and social issues, health and dental,
+cosmetic and weight loss, before/after photos, alcohol, gambling, crypto and trading,
+adult, firearms / tobacco / vaping / cannabis, MLM. Anything else is treated as an
+ordinary local service and still needs admin approval. Admins and internal accounts keep
+today's rules (housing allowed, credit / jobs / politics blocked).
+
+**This PR has no spend sync and no wallet debit.** Meta spend is still paid from the
+LLC's own card and nothing is charged to an invited customer, so only invite a customer
+under a written arrangement, and only ever 1 or 2 at first. Wallet, spend sync, pause
+for funds, Pixel and copy changes are later PRs.
+
+**Rollback.** Setting `META_ADS_MODE` back to `internal` / `off` hides the Meta routes
+from invited customers at once but does **not** pause running ads (a bulk pause is a
+later PR). Pause each invited customer's running ad first (campaign card, an admin
+`POST /campaigns/:id/meta/pause`, or Ads Manager), then flip the mode. Removing someone
+from the allowlist has the same limit.
+
+## Future: customers (mostly NOT built)
+
+The allowlist above is step one. The rest of the plan, still needed:
 
 To offer this to ordinary customers the way YouTube ads work, still needed:
 a prepaid-balance gate (a wallet debit / Meta spend reconciliation, since today spend is
@@ -99,5 +138,5 @@ and a customer-facing "rejected by Meta" support path.
 
 ## Turn it off
 
-`META_ADS_MODE` is `off` (default), `admin` or `internal`. To turn it off, set `META_ADS_MODE=off` (or remove it) and redeploy. Existing Meta campaigns
+`META_ADS_MODE` is `off` (default), `admin`, `internal` or `allowlist`. To turn it off, set `META_ADS_MODE=off` (or remove it) and redeploy. Existing Meta campaigns
 keep running at Meta: pause them from the campaign card first, or in Ads Manager.

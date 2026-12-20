@@ -38,6 +38,7 @@ let pg: PGlite;
 let adminId: string;
 let customerId: string;
 let internalId: string;
+let allowedId: string;
 let sign: (p: { sub: string; role: "admin" | "advertiser" }) => string;
 let runSync: () => Promise<{ campaigns: number; rows: number; statuses: number }>;
 
@@ -108,6 +109,8 @@ beforeAll(async () => {
   adminId = await newUser("admin@x.test", "admin");
   customerId = await newUser("shop@x.test", "advertiser");
   internalId = await newUser("rsvp@3pandalabs.test", "advertiser", true);
+  allowedId = await newUser("invited@x.test", "advertiser");
+  await pg.query(`update users set meta_ads_enabled = true where id = $1`, [allowedId]);
   sign = (await import("../auth/jwt.js")).signAccessToken;
   const { authPlugin } = await import("../auth/plugin.js");
   const { metaAdsRoutes } = await import("./metaAds.js");
@@ -155,6 +158,7 @@ const call = (method: "GET" | "POST" | "PATCH", url: string, token: string, payl
   app.inject({ method, url, headers: { authorization: `Bearer ${token}` }, ...(payload ? { payload: payload as object } : {}) });
 const admin = () => sign({ sub: adminId, role: "admin" });
 const internalUser = () => sign({ sub: internalId, role: "advertiser" });
+const allowedUser = () => sign({ sub: allowedId, role: "advertiser" });
 const customer = () => sign({ sub: customerId, role: "advertiser" });
 const row = async (id: string) => (await pg.query<Record<string, unknown>>(`select * from campaigns where id = $1`, [id])).rows[0]!;
 
@@ -174,7 +178,7 @@ describe("an ordinary customer account is refused everywhere", () => {
     ["PATCH", "/admin/meta-ad-accounts/99999999", { status: "paused" }],
   ];
 
-  for (const mode of ["admin", "internal"]) {
+  for (const mode of ["admin", "internal", "allowlist"]) {
     it(`gets 403 on every route and a disabled status in ${mode} mode, including on its own campaign`, async () => {
       enable(mode);
       vi.stubGlobal("fetch", metaFetch());
@@ -423,5 +427,105 @@ describe("ad status sync", () => {
     expect(view.display.state).toBe("rejected");
     expect(view.display.reason).toContain("Ad doesn't follow our policy");
     expect(view.display.reason).not.toContain("{");
+  });
+});
+
+describe("allowlist mode (META_ADS_MODE=allowlist)", () => {
+  it("an invited customer is refused in off, admin and internal mode, like any customer", async () => {
+    vi.stubGlobal("fetch", metaFetch());
+    const own = await newCampaign(allowedId, { category: "Plumbing" });
+    for (const mode of ["off", "admin", "internal"]) {
+      enable(mode);
+      expect((await call("POST", `/campaigns/${own}/meta/request-approval`, allowedUser())).statusCode, mode).toBe(403);
+      expect((await call("GET", "/meta-ads/status", allowedUser())).json().enabled, mode).toBe(false);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a customer who is not on the allowlist is refused 403 everywhere", async () => {
+    enable("allowlist");
+    vi.stubGlobal("fetch", metaFetch());
+    const own = await newCampaign(customerId, { category: "Plumbing" });
+    expect((await call("POST", `/campaigns/${own}/meta/request-approval`, customer())).statusCode).toBe(403);
+    expect((await call("GET", `/campaigns/${own}/meta`, customer())).statusCode).toBe(403);
+    expect((await call("GET", "/meta-ads/status", customer())).json()).toEqual({ enabled: false });
+    expect((await row(own)).meta_approval_status).toBeNull();
+  });
+
+  it("internal accounts and admins work as before in allowlist mode", async () => {
+    enable("allowlist");
+    vi.stubGlobal("fetch", metaFetch());
+    const id = await newCampaign(internalId);
+    expect((await call("POST", `/campaigns/${id}/meta/request-approval`, internalUser())).statusCode).toBe(200);
+    expect((await call("GET", "/meta-ads/status", admin())).json()).toMatchObject({ enabled: true, mode: "allowlist", admin: true });
+  });
+
+  it("an invited customer on a local service: send for approval, admin approves a PAUSED draft, go-live is separate", async () => {
+    enable("allowlist");
+    vi.stubGlobal("fetch", metaFetch());
+    const id = await newCampaign(allowedId, { category: "Plumbing" });
+    expect((await call("GET", "/meta-ads/status", allowedUser())).json()).toMatchObject({ enabled: true, mode: "allowlist", admin: false });
+    // customers never get the admin tools
+    expect((await call("POST", `/campaigns/${id}/meta/draft`, allowedUser())).statusCode).toBe(403);
+    expect((await call("POST", `/campaigns/${id}/meta/go-live`, allowedUser(), { confirm: true })).statusCode).toBe(403);
+    expect((await call("GET", "/admin/meta-approvals", allowedUser())).statusCode).toBe(403);
+
+    const sent = await call("POST", `/campaigns/${id}/meta/request-approval`, allowedUser());
+    expect(sent.statusCode).toBe(200);
+    expect(calls.some((c) => /\/act_\d+\/(adsets|adcreatives|ads|advideos)/.test(c.url))).toBe(false);
+    const queue = (await call("GET", "/admin/meta-approvals", admin())).json();
+    expect(queue.approvals.map((a: { id: string }) => a.id)).toContain(id);
+    const ok = await call("POST", `/admin/meta-approvals/${id}`, admin(), { decision: "approve" });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().status).toBe("paused");
+    expect((await row(id)).meta_launched_at).toBeNull();
+    const live = await call("POST", `/campaigns/${id}/meta/go-live`, admin(), { confirm: true });
+    expect(live.statusCode).toBe(200);
+  });
+
+  it("refuses real estate and every excluded vertical with category_not_available and a reason", async () => {
+    enable("allowlist");
+    vi.stubGlobal("fetch", metaFetch());
+    for (const [category, reason] of [
+      ["Real estate", "real_estate"],
+      ["Payday loans", "credit_financial"],
+      ["Dentistry", "health"],
+      ["Craft brewery", "alcohol"],
+    ]) {
+      const id = await newCampaign(allowedId, { category });
+      const r = await call("POST", `/campaigns/${id}/meta/request-approval`, allowedUser());
+      expect(r.statusCode, category).toBe(403);
+      expect(r.json(), category).toMatchObject({ error: "category_not_available", reason });
+      expect((await row(id)).meta_approval_status).toBeNull();
+      // an admin cannot draft one for them either
+      const d = await call("POST", `/campaigns/${id}/meta/draft`, admin());
+      expect(d.statusCode, category).toBe(403);
+      expect(d.json().error).toBe("category_not_available");
+    }
+    expect(calls.some((c) => /\/act_\d+\/campaigns$/.test(c.url) && !c.body.includes("validate_only"))).toBe(false);
+  });
+
+  it("refuses before/after photos for an allowlisted customer", async () => {
+    enable("allowlist");
+    vi.stubGlobal("fetch", metaFetch());
+    const id = await newCampaign(allowedId, { category: "Landscaping" });
+    await pg.query(`update campaigns set before_after = $2::jsonb where id = $1`, [id, JSON.stringify([{ beforeAssetId: "a", afterAssetId: "b" }])]);
+    const r = await call("POST", `/campaigns/${id}/meta/request-approval`, allowedUser());
+    expect(r.statusCode).toBe(403);
+    expect(r.json()).toMatchObject({ error: "category_not_available", reason: "before_after" });
+  });
+
+  it("the allowlist is admin-managed: only a signed-in admin can change it", async () => {
+    enable("allowlist");
+    const body = { email: "shop@x.test", enabled: true };
+    expect((await call("POST", "/admin/meta-allowlist", customer(), body)).statusCode).toBe(403);
+    expect((await call("POST", "/admin/meta-allowlist", allowedUser(), body)).statusCode).toBe(403);
+    expect((await call("POST", "/admin/meta-allowlist", admin(), { email: "nobody@x.test", enabled: true })).statusCode).toBe(404);
+    expect((await call("POST", "/admin/meta-allowlist", admin(), { email: "rsvp@3pandalabs.test", enabled: true })).json().error).toBe("already_has_access");
+    expect((await call("POST", "/admin/meta-allowlist", admin(), body)).json()).toEqual(body);
+    expect((await call("GET", "/admin/meta-allowlist", admin())).json().users.map((u: { email: string }) => u.email)).toContain("shop@x.test");
+    expect((await call("GET", "/meta-ads/status", customer())).json()).toMatchObject({ enabled: true });
+    await call("POST", "/admin/meta-allowlist", admin(), { ...body, enabled: false });
+    expect((await call("GET", "/meta-ads/status", customer())).json()).toEqual({ enabled: false });
   });
 });

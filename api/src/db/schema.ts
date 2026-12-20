@@ -74,6 +74,9 @@ export const users = pgTable(
     // ("INTERNAL · ", Stripe `internal=1`). `internalLabel` is the product.
     isInternal: boolean("is_internal").notNull().default(false),
     internalLabel: text("internal_label"),
+    // Meta ads allowlist (0058): a customer an admin has invited to Meta ads.
+    // Only counts while META_ADS_MODE=allowlist. Admin-managed, never self-serve.
+    metaAdsEnabled: boolean("meta_ads_enabled").notNull().default(false),
     // Marked as test (0046, POST /admin/test-accounts): an ordinary account
     // that is really ours (Play reviewer demo login, our own QA). Left out of
     // real customers / revenue / traction only; changes NO login, price, gate

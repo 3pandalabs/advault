@@ -11,7 +11,7 @@ import {
   metaVideoState,
 } from "./client.js";
 import { assertWithinAccountCap, resolveMetaConfig } from "./accounts.js";
-import type { MetaAdsConfig } from "./env.js";
+import { metaAdsMode, type MetaAdsConfig } from "./env.js";
 import { MetaLaunchError, friendlyMetaError } from "./errors.js";
 import { brandingLineEnabled, categoryPolicy, metaBudgetLimits, metaOwnerTier, type OwnerTier } from "./policy.js";
 import {
@@ -35,14 +35,25 @@ export { MetaLaunchError };
 
 /** admin | internal | customer, from the campaign OWNER (not the caller). */
 export async function ownerTierOf(userId: string): Promise<OwnerTier> {
-  const [o] = await db.select({ role: users.role, isInternal: users.isInternal }).from(users).where(eq(users.id, userId)).limit(1);
-  return o ? metaOwnerTier(o) : "customer";
+  const [o] = await db
+    .select({ role: users.role, isInternal: users.isInternal, metaAdsEnabled: users.metaAdsEnabled })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return o ? metaOwnerTier(o, metaAdsMode()) : "customer";
+}
+
+/** Category policy for a campaign: owner tier + its category + before/after photos. */
+export async function campaignCategoryPolicy(campaign: CampaignRow) {
+  return categoryPolicy(await ownerTierOf(campaign.userId), campaign.businessCategory, {
+    hasBeforeAfter: (campaign.beforeAfter?.length ?? 0) > 0,
+  });
 }
 
 /** Throws unless the campaign's owner may use Meta and its category is allowed. */
 export async function assertCategoryAllowed(campaign: CampaignRow): Promise<void> {
-  const p = categoryPolicy(await ownerTierOf(campaign.userId), campaign.businessCategory);
-  if (!p.ok) throw new MetaLaunchError(p.code, p.detail, 403);
+  const p = await campaignCategoryPolicy(campaign);
+  if (!p.ok) throw new MetaLaunchError(p.code, p.detail, 403, p.reason ? { reason: p.reason } : undefined);
 }
 
 export type IssueBody = { code: string; detail: string };
@@ -134,7 +145,7 @@ export type ValidateResult = {
  * be checked locally until the draft is created.)
  */
 export async function validateMeta(campaign: CampaignRow): Promise<ValidateResult> {
-  const tierPolicy = categoryPolicy(await ownerTierOf(campaign.userId), campaign.businessCategory);
+  const tierPolicy = await campaignCategoryPolicy(campaign);
   const resolvedTry = await resolveMetaConfig(campaign, "preview").then(
     (r) => ({ r }),
     (e: unknown) => ({ e }),

@@ -2,7 +2,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { campaigns } from "../../db/schema.js";
 import { decisionTransition, requestTransition, type MetaApprovalStatus } from "./approval.js";
-import { MetaLaunchError, draftMeta, goLiveMeta, validateMeta } from "./launchMeta.js";
+import { MetaLaunchError, assertCategoryAllowed, draftMeta, goLiveMeta, ownerTierOf, validateMeta } from "./launchMeta.js";
 
 // Database side of the internal-account approval step (pure rules in
 // approval.ts, which reuses the upload-review state machine).
@@ -19,6 +19,10 @@ export async function requestMetaApproval(campaign: CampaignRow): Promise<Campai
   const onMeta = campaign.metaStatus !== null && campaign.metaStatus !== "failed";
   const t = requestTransition((campaign.metaApprovalStatus ?? null) as MetaApprovalStatus | null, onMeta);
   if (!t.ok) throw new MetaLaunchError(t.error);
+
+  // An allowlisted customer on an excluded business type gets the plain 403
+  // category_not_available (with its reason), not a generic validation list.
+  if ((await ownerTierOf(campaign.userId)) === "allowlisted") await assertCategoryAllowed(campaign);
 
   const check = await validateMeta(campaign);
   if (!check.ok) {

@@ -1511,6 +1511,34 @@ Home-grown instead of Tolt/Rewardful; one program for AdVault + SiteVault
   come from website payments.
 - Tests: `lib/referrals/policy.test.ts`, `routes/referrals.test.ts` (PGlite).
 
+## Meta (Facebook + Instagram) ads (2026-12-15, `lib/metaAds`, migrations 0055 / 0056 / 0058)
+
+Routes and codes: `api/ROUTES.md` "Meta ads"; setup, rollback and the allowlist
+how-to: `infra/meta-ads-setup.md`. `META_ADS_MODE` = `off` (default) | `admin` |
+`internal` | `allowlist`. `allowlist` (2026-12-19, PR 1 of the customer plan) lets
+customers an admin invited (`users.meta_ads_enabled`, set only through
+`POST /admin/meta-allowlist`, never self-serve) use the internal viewer's flow.
+
+- **Safeties that never change**: everything is created PAUSED, "Go live" is a
+  separate admin press with `confirm: true`, every customer ad is admin-approved
+  first, and the compliance gate (ticks, claim checks, takedown) applies.
+  Don't add a path around any of them.
+- **Who and what are pure and tested**: `policy.ts` (`metaCallerDecision`,
+  `metaOwnerTier`, `categoryPolicy`) and `restricted.ts` (`restrictedReason`, the v1
+  deny list for invited customers: real estate, credit/financial, employment,
+  politics, health/dental, cosmetic/weight loss, before/after photos, alcohol,
+  gambling, crypto, adult, restricted goods, MLM; refused with 403
+  `category_not_available` + `reason`). An allowlisted owner counts only while the
+  mode is `allowlist` (`ownerTierOf`). Real estate stays admin/internal only.
+- **No spend sync or wallet yet**: Meta spend is the LLC's own card. Wallet debit,
+  per-platform ledger tags, pause-for-funds, bulk pause, Pixel and copy changes are
+  later PRs. Until the bulk pause exists, switching the mode off does NOT pause
+  running ads: pause them first.
+- Special-category enum: `plan.ts` sends `HOUSING` only; `policy.ts` still names its
+  internal `SpecialCategory` `CREDIT` (never sent to Meta, credit is blocked). Use
+  `FINANCIAL_PRODUCTS_SERVICES` if credit is ever supported.
+- Tests: `lib/metaAds/*.test.ts` (pure), `routes/metaManaged.test.ts` (PGlite, Meta mocked).
+
 ## Not used here
 
 No Temporal (the DB job queue covers the only async work), no mobile app, no
