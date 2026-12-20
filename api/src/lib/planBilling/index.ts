@@ -1,3 +1,4 @@
+import { assertAdvaultMayCharge } from "../india/chargeGuard.js";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { campaigns, subscriptions, users } from "../../db/schema.js";
@@ -377,6 +378,7 @@ export async function restartPlanOffSession(userId: string, now = new Date()): P
   const planKey = prev?.planKey ?? DEFAULT_PLAN_KEY[currency];
   const plan = planKey ? planByKey(planKey) : null;
   if (!plan || !prev) return { ok: false, reason: "checkout_required" };
+  await assertAdvaultMayCharge(userId); // India pilot: AdVault never charges an IN account
   const provider = subscriptionProviderFor(plan.currency, plan.line);
   if (provider.name !== "stripe") return { ok: false, reason: "checkout_required" };
   const prevRef = await stripeRefFor(prev);

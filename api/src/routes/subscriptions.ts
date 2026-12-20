@@ -1,3 +1,4 @@
+import { assertAdvaultMayCharge } from "../lib/india/chargeGuard.js";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -219,6 +220,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
           return reply.code(409).send({ error: "at_cost_account", message: "No fee is charged on this account." });
         }
 
+        await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
         const provider = subscriptionProviderFor(plan.currency, plan.line);
 
         let returnUrl = `${env.WEB_ORIGIN}/dashboard/subscription`;

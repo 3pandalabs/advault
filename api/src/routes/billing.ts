@@ -1,3 +1,4 @@
+import { assertAdvaultMayCharge } from "../lib/india/chargeGuard.js";
 import { unfreezeCardsForUser } from "../lib/billing/managedCard.js";
 import { resumeAfterTopUp } from "../lib/planBilling/resume.js";
 import { respreadForUser } from "../lib/schedule/respread.js";
@@ -291,6 +292,7 @@ export async function billingRoutes(app: FastifyInstance) {
             });
           }
         }
+        await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
         const provider = providerFor(currency);
         // Back to the campaign page when the top-up started there (own campaign only).
         let returnTo = `${env.WEB_ORIGIN}/dashboard/wallet`;
