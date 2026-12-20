@@ -49,6 +49,7 @@ import { falOmni } from "../lib/ai/cinematic/index.js";
 import { enhancePhotos } from "./enhance.js";
 import { plainPhotoIndexes } from "../lib/beforeAfter/policy.js";
 import { defaultVoiceFor } from "../lib/script/schema.js";
+import { indiaRenderFacts } from "../lib/india/endCard.js";
 import { adRatingLine } from "../lib/places/index.js";
 import { withEndCardLine } from "../lib/places/endCard.js";
 import { DEFAULT_FAL_VOICE, synthesizeVoice, voiceProvider } from "../lib/ai/voice/index.js";
@@ -451,14 +452,19 @@ async function processJob(job: RenderJob): Promise<void> {
       ? await generateOpener({ script, aspectRatio, workDir, creativeId: creative.id, campaignId: creative.campaignId, cacheOnly: Boolean(recut) })
       : null;
 
-    const voicePath = await synthesizeVoiceover({
-      script,
-      currencyCode: creative.currencyCode,
-      workDir,
-      creativeId: creative.id,
-      campaignId: creative.campaignId,
-      businessCategory: creative.businessCategory,
-    });
+    // India pilot (lib/india): +91 end-card line, and no voice step at all for
+    // a Hindi/Telugu campaign (stub: "pending, needs spend approval + native review").
+    const india = await indiaRenderFacts(creative.campaignId);
+    const voicePath = india.skipVoice
+      ? undefined
+      : await synthesizeVoiceover({
+          script,
+          currencyCode: creative.currencyCode,
+          workDir,
+          creativeId: creative.id,
+          campaignId: creative.campaignId,
+          businessCategory: creative.businessCategory,
+        });
 
     // The template ad (demo look) when enabled; the ffmpeg layout otherwise,
     // and whenever the template fails.
@@ -480,6 +486,7 @@ async function processJob(job: RenderJob): Promise<void> {
             businessName: creative.businessName,
             businessCategory: creative.businessCategory,
             landingUrl: await showableLandingUrl(creative.landingUrl),
+            endCardPhone: india.endCardPhone,
           },
           (msg, extra) => log(msg, { creativeId: creative.id, ...(extra as object) }),
         )

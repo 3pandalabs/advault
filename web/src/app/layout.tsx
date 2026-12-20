@@ -6,6 +6,7 @@ import { AdVisitTracker } from "@/components/AdVisitTracker";
 import { MetaPixel } from "@/components/MetaPixel";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { AppContextRecorder } from "@/components/AppPayments";
+import { IndiaHreflang, IndiaRegionBanner } from "@/components/IndiaPilot";
 import "./globals.css";
 
 // Titles and share tags follow 3pandalabs/brand brand.md "Consistency rules":
@@ -40,6 +41,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MetaPixel />
         <ReferralCapture />
         <AppContextRecorder />
+        {/* India pilot (admin preview): all three render nothing unless the build flag is on AND the API says this visitor is an admin. */}
+        <IndiaHreflang />
+        <IndiaRegionBanner />
         <div className="flex-1">{children}</div>
         <Footer />
         <PandaHelper />

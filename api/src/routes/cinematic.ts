@@ -1,3 +1,4 @@
+import { assertAdvaultMayCharge } from "../lib/india/chargeGuard.js";
 import { answerableCallToAction } from "../lib/script/cta.js";
 import { onOfferChangePaid } from "../lib/offerSwap/index.js";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -250,6 +251,7 @@ export async function cinematicRoutes(app: FastifyInstance) {
 
         let purchase;
         try {
+          await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
           purchase = await createPurchase({
             userId: req.userId!,
             campaignId: campaign.id,
@@ -297,6 +299,7 @@ export async function cinematicRoutes(app: FastifyInstance) {
           })
           .where(eq(purchases.id, purchase.id));
 
+        await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
         const provider = providerFor(quote.currency);
         const session = await provider.createCheckout({
           paymentId: purchase.id,
@@ -337,12 +340,14 @@ export async function cinematicRoutes(app: FastifyInstance) {
       const quote = await quoteFor(req.userId!, "cinematic_pack").catch(() => null);
       if (!quote?.addOn) return reply.code(404).send({ error: "not_sold_here" });
       const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
+      await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
       const purchase = await createPurchase({
         userId: req.userId!,
         addOnKey: quote.addOn.key,
         amountMinor: quote.amountMinor,
         provider: providerFor(quote.currency).name,
       });
+      await assertAdvaultMayCharge(req.userId!); // India pilot: AdVault never charges an IN account
       const provider = providerFor(quote.currency);
       const session = await provider.createCheckout({
         paymentId: purchase.id,

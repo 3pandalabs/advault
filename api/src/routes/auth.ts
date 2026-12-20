@@ -1,3 +1,5 @@
+import { indiaPilotMode } from "../lib/india/env.js";
+import { signupRegion } from "../lib/india/policy.js";
 import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -68,11 +70,15 @@ export async function authRoutes(app: FastifyInstance) {
           // code, stored as E.164. The opt-in tick needs a phone.
           phone: z.string().max(40).optional(),
           whatsappOptIn: z.boolean().optional(),
+          // India pilot (lib/india): the page they signed up on. Mode off: ignored.
+          // Admin mode: refused (the public cannot sign up as IN yet).
+          region: z.enum(["US", "IN"]).optional(),
         }),
       },
     },
     async (req, reply) => {
       const body = req.body as z.infer<typeof credentials> & {
+        region?: "US" | "IN";
         displayName?: string;
         businessName?: string;
         businessCategory?: string;
@@ -84,6 +90,8 @@ export async function authRoutes(app: FastifyInstance) {
         phone?: string;
         whatsappOptIn?: boolean;
       };
+      const regionChoice = signupRegion(indiaPilotMode(), body.region);
+      if (!regionChoice.ok) return reply.code(403).send({ error: regionChoice.error });
       const rawPhone = body.phone?.trim() ? body.phone : null;
       const phone = rawPhone ? normalizePhone(rawPhone) : null;
       if (rawPhone && !phone) return reply.code(400).send({ error: "invalid_phone" });
@@ -107,6 +115,7 @@ export async function authRoutes(app: FastifyInstance) {
           signupGclid,
           signupGclidAt: signupGclid ? new Date() : null,
           phone,
+          region: regionChoice.region,
           whatsappOptInAt: body.whatsappOptIn && phone ? new Date() : null,
         })
         .onConflictDoNothing({ target: users.email })
@@ -281,6 +290,8 @@ export async function authRoutes(app: FastifyInstance) {
         businessCategory: users.businessCategory,
         phone: users.phone,
         role: users.role,
+        // India pilot (0058): 'US' | 'IN', fixed at signup.
+        region: users.region,
         // Admin "Test as customer" (lib/testMode): billed like a customer, $0.50 charges.
         testAsCustomer: users.testAsCustomer,
         // An admin's test customer (0030): the dashboard shows "Testing as …".

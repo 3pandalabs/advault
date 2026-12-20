@@ -1,5 +1,6 @@
 import { FollowUs } from "@/components/FollowUs";
 import Link from "next/link";
+import { IndiaRegionToggle } from "@/components/IndiaPilot";
 
 // Copied verbatim from 3pandalabs/brand `footer/` — do not reword.
 //
@@ -57,6 +58,8 @@ export function Footer() {
           Referral program
         </Link>
         <FollowUs className="text-zinc-400" />
+        {/* India pilot: admin preview only; renders nothing for everyone else. */}
+        <IndiaRegionToggle />
       </div>
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 text-sm text-zinc-500">
         <span>&copy; 3PandaLabs LLC, USA.</span>

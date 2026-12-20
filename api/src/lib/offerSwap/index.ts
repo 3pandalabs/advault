@@ -12,6 +12,7 @@
 //   disapproved       Google said no; the new ad was removed, old one kept
 //   failed / cancelled / superseded
 
+import { assertAdvaultMayCharge } from "../india/chargeGuard.js";
 import { answerableCallToAction } from "../script/cta.js";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "../../db/index.js";
@@ -628,6 +629,7 @@ export async function confirmOfferChange(args: {
   if (!addOn) return { ok: false, ...refuse(409, "offer_change_not_available") };
   const who = await billingIdentity(args.userId);
   const amountMinor = chargeMinor(addOn.priceMinor, who.testMode);
+  await assertAdvaultMayCharge(args.userId); // India pilot: AdVault never charges an IN account
   const provider = providerFor(quote.currency);
   const purchase = await createPurchase({
     userId: args.userId,
@@ -680,6 +682,7 @@ export async function resumeCheckout(changeId: string, userId: string, userEmail
   const [purchase] = await db.select().from(purchases).where(eq(purchases.id, change.purchaseId)).limit(1);
   if (!purchase || purchase.status !== "pending") return null;
   const who = await billingIdentity(userId);
+  await assertAdvaultMayCharge(userId); // India pilot: AdVault never charges an IN account
   const provider = providerFor(purchase.currencyCode as Currency);
   const session = await provider.createCheckout({
     paymentId: purchase.id,

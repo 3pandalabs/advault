@@ -160,6 +160,8 @@ export type Me = {
   businessCategory: string | null;
   phone: string | null;
   role: "advertiser" | "admin";
+  /** India pilot (api lib/india): "US" (everyone today) or "IN". Fixed at signup. */
+  region?: "US" | "IN";
   /**
    * Admin "Test as customer": billed like a customer, every charge $0.50.
    * Customer screens should use actsAsAdmin() (lib/testMode), never `role`.
@@ -683,6 +685,8 @@ export function register(input: {
   whatsappOptIn?: boolean;
   /** The 3pl_ref cookie's partner code (lib/referral.ts, api migration 0052). */
   referralCode?: string;
+  /** India pilot: the page they signed up on ("IN" from /in/*). Fixed for good. */
+  region?: "US" | "IN";
 }) {
   return api<{ accessToken: string; refreshToken: string }>("/auth/register", {
     method: "POST",
@@ -762,6 +766,9 @@ export function createCampaign(input: {
   googlePlaceId?: string | null;
   /** "Show my Google rating in the ad" (fetched fresh when the ad is made). */
   showGoogleRating?: boolean;
+  /** India pilot (IN accounts only; the API forces INR and the India floor, in paise). */
+  currencyCode?: "INR";
+  voiceLanguage?: "en-IN" | "hi" | "te" | null;
 }) {
   return api<Campaign>("/campaigns", { method: "POST", body: JSON.stringify(input) });
 }
@@ -1940,3 +1947,28 @@ export type InternalCampaign = {
   metaStatus: string | null;
 };
 export const listInternalCampaigns = () => api<{ campaigns: InternalCampaign[] }>("/admin/internal-campaigns");
+
+
+// India pilot, step 1 (api routes/indiaPilot.ts): ADMIN-ONLY preview.
+export const getIndiaPilotStatus = () => api<{ enabled: boolean; region: "US" | "IN" }>("/india-pilot/status");
+
+export type IndiaPilotAdmin = {
+  mode: "off" | "admin";
+  minDailyBudgetInr: number;
+  maxDailyBudgetInr: number;
+  inAccounts: number;
+  testCustomers: { id: string; name: string; region: "US" | "IN"; createdAt: string }[];
+  chargesEnabledForIn: boolean;
+  billingModeForIn: "customer";
+};
+export const getIndiaPilotAdmin = () => api<IndiaPilotAdmin>("/admin/india-pilot");
+export const createIndiaTestCustomer = (name: string, phone?: string) =>
+  api<{ id: string; name: string; region: "IN" }>("/admin/india-pilot/test-customers", {
+    method: "POST",
+    body: JSON.stringify({ name, ...(phone ? { phone } : {}) }),
+  });
+export const setIndiaTestCustomerRegion = (id: string, region: "US" | "IN") =>
+  api<{ id: string; region: "US" | "IN" }>(`/admin/india-pilot/test-customers/${id}/region`, {
+    method: "POST",
+    body: JSON.stringify({ region }),
+  });
