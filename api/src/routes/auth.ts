@@ -290,7 +290,7 @@ export async function authRoutes(app: FastifyInstance) {
         businessCategory: users.businessCategory,
         phone: users.phone,
         role: users.role,
-        // India pilot (0058): 'US' | 'IN', fixed at signup.
+        // India pilot (0059): 'US' | 'IN', fixed at signup.
         region: users.region,
         // Admin "Test as customer" (lib/testMode): billed like a customer, $0.50 charges.
         testAsCustomer: users.testAsCustomer,

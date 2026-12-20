@@ -61,7 +61,7 @@ export const users = pgTable(
     // 'standard' charges a platform fee; 'at_cost' passes Google's cost through
     // at 0% margin. A real mode, not a coupon — see lib/pricing.
     marginMode: text("margin_mode").notNull().default("standard"),
-    // India pilot (0058, lib/india): 'US' | 'IN'. Fixed at signup / admin
+    // India pilot (0059, lib/india): 'US' | 'IN'. Fixed at signup / admin
     // creation, never changed by IP. 'IN' = free pilot, billing_mode=customer,
     // AdVault charges nothing. Only ever 'IN' while INDIA_PILOT_MODE != off.
     region: text("region").notNull().default("US"),
@@ -605,7 +605,7 @@ export const campaigns = pgTable(
     // Launch turns it into endsOn and sends Google Campaign.end_date_time so
     // Google stops the campaign by itself (runDays helpers in lib/pricing).
     runDays: integer("run_days"),
-    // India pilot (0058, lib/india/voice): 'en-IN' | 'hi' | 'te'; NULL = existing
+    // India pilot (0059, lib/india/voice): 'en-IN' | 'hi' | 'te'; NULL = existing
     // English path. voiceStatus = the stub's record; no audio is generated.
     voiceLanguage: text("voice_language"),
     voiceStatus: text("voice_status"),
