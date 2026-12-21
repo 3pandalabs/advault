@@ -13,7 +13,7 @@ import {
 import { assertWithinAccountCap, resolveMetaConfig } from "./accounts.js";
 import { metaAdsMode, type MetaAdsConfig } from "./env.js";
 import { MetaLaunchError, friendlyMetaError } from "./errors.js";
-import { brandingLineEnabled, categoryPolicy, metaBudgetLimits, metaOwnerTier, type OwnerTier } from "./policy.js";
+import { brandingLineEnabled, categoryPolicy, metaBudgetLimits, metaDailyMinor, metaOwnerTier, type OwnerTier } from "./policy.js";
 import {
   META_ISSUE_DETAIL,
   buildMetaPlan,
@@ -104,7 +104,7 @@ export function planInputFor(c: CampaignRow, cfg: MetaAdsConfig, script: unknown
     targetAddress: c.targetAddress,
     radiusMiles: c.radiusMiles,
     audienceFilters: c.audienceFilters,
-    dailyBudgetCents: c.dailyBudgetCents,
+    dailyBudgetCents: metaDailyMinor(c),
     currencyCode: c.currencyCode,
     endsOn,
     headline: copy.headline,

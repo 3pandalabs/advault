@@ -50,3 +50,15 @@ describe("spend sync records the difference", () => {
     expect(spendRefDate(`gads:${C}:${D}:junk`, C)).toBeNull();
   });
 });
+
+describe("platform ref prefixes", () => {
+  it("meta refs never collide with google refs and keep the same correction logic", async () => {
+    const { META_SPEND_REF_PREFIX, spendCorrection, ledgerByDay, SPEND_REF_PREFIX } = await import("./spendDelta.js");
+    const fix = spendCorrection({ campaignId: "c1", date: "2026-12-18", reportedMinor: 500, ledger: undefined, prefix: META_SPEND_REF_PREFIX });
+    expect(fix).toEqual({ amountMinor: -500, externalRef: "meta:c1:2026-12-18", type: "spend" });
+    const rows = [{ externalRef: "gads:c1:2026-12-18", amountMinor: -9 }, { externalRef: "meta:c1:2026-12-18", amountMinor: -500 }];
+    expect(ledgerByDay(rows, "c1", META_SPEND_REF_PREFIX).get("2026-12-18")).toEqual({ sumMinor: -500, rows: 1 });
+    expect(ledgerByDay(rows, "c1").get("2026-12-18")).toEqual({ sumMinor: -9, rows: 1 });
+    expect(SPEND_REF_PREFIX).toBe("gads:");
+  });
+});

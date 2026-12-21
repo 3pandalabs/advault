@@ -4,7 +4,7 @@ import { campaigns, metaAdAccounts } from "../../db/schema.js";
 import { pickAccount, fitsCap, type AccountStatus, type AllocCandidate } from "./accountsPolicy.js";
 import { envAdAccountId, metaBaseConfig, type MetaAdsConfig } from "./env.js";
 import { MetaLaunchError } from "./errors.js";
-import { defaultAccountCapCents } from "./policy.js";
+import { defaultAccountCapCents, metaDailyMinor } from "./policy.js";
 
 // The Meta ad account pool. Empty table = the single env account
 // (META_ADS_AD_ACCOUNT_ID), so behaviour before the pool is unchanged. The
@@ -66,7 +66,7 @@ export async function accountUsage(excludeCampaignId?: string): Promise<Map<stri
   const rows = await db
     .select({
       acct: sql<string>`coalesce(${campaigns.metaAdAccountId}, ${env})`,
-      cents: sql<number>`coalesce(sum(${campaigns.dailyBudgetCents}), 0)::int`,
+      cents: sql<number>`coalesce(sum(coalesce(${campaigns.metaDailyBudgetCents}, ${campaigns.dailyBudgetCents})), 0)::int`,
     })
     .from(campaigns)
     .where(
@@ -114,7 +114,7 @@ export async function resolveMetaConfig(campaign: CampaignRow, mode: ResolveMode
       capCents: a.dailySpendCapCents,
       usedCents: usage.get(a.adAccountId) ?? 0,
     }));
-    const picked = pickAccount(candidates, campaign.dailyBudgetCents);
+    const picked = pickAccount(candidates, metaDailyMinor(campaign));
     if (!picked) {
       if (pool.length === 0) throw new MetaLaunchError("meta_ads_not_configured", undefined, 503);
       throw new MetaLaunchError(
@@ -144,7 +144,7 @@ export async function resolveMetaConfig(campaign: CampaignRow, mode: ResolveMode
 export async function assertWithinAccountCap(campaign: CampaignRow, account: PoolAccount): Promise<void> {
   const usage = await accountUsage(campaign.id);
   const used = usage.get(account.adAccountId) ?? 0;
-  if (!fitsCap({ capCents: account.dailySpendCapCents, usedCents: used }, campaign.dailyBudgetCents)) {
+  if (!fitsCap({ capCents: account.dailySpendCapCents, usedCents: used }, metaDailyMinor(campaign))) {
     throw new MetaLaunchError(
       "meta_account_cap_reached",
       "The ad account is at its daily spending limit, so this ad can't go on yet. An AdVault admin can raise the limit or add another account.",

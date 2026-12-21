@@ -163,6 +163,7 @@ export async function runSpendSync(): Promise<{ synced: number; paused: number; 
             // Unique per correction; a racing run computes the same key and
             // lands as DuplicateLedgerEntry below.
             externalRef: fix.externalRef,
+            platform: "google",
             // Google has already spent this money; refusing to record it would
             // not un-spend it. The wallet clamps at zero and the shortfall stays
             // visible in the ledger — see wallet.reconcile().

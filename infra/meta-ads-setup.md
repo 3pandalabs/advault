@@ -111,10 +111,51 @@ adult, firearms / tobacco / vaping / cannabis, MLM. Anything else is treated as 
 ordinary local service and still needs admin approval. Admins and internal accounts keep
 today's rules (housing allowed, credit / jobs / politics blocked).
 
-**This PR has no spend sync and no wallet debit.** Meta spend is still paid from the
-LLC's own card and nothing is charged to an invited customer, so only invite a customer
-under a written arrangement, and only ever 1 or 2 at first. Wallet, spend sync, pause
-for funds, Pixel and copy changes are later PRs.
+**Nothing is charged to an invited customer yet** (see "Shared wallet, per-platform cost
+split" below: the Meta spend sync and the cross-platform pause exist but ship LOG-ONLY).
+Meta spend is still paid from the LLC's own card, so only invite a customer under a
+written arrangement, and only ever 1 or 2 at first.
+
+## Shared wallet, per-platform cost split (PR 2, 2026-12-20, migration 0060)
+
+One customer wallet (and one Mercury card) pays for YouTube (Google) and Meta. There are
+**no per-platform balances**: the split is only for cost tracking.
+
+- `ledger_entries.platform` (`google` | `meta` | NULL). Existing Google spend and its
+  restatement adjustments were backfilled to `google`; top-ups and fees stay NULL.
+- `campaigns.meta_daily_budget_cents` (NULL = `daily_budget_cents`, so nothing changes
+  until set), `meta_paused_for_funds_at`, `meta_low_balance_alerted_at`.
+- Renderer job `render/metaSpendSync.ts` (hourly, `META_SPEND_SYNC_INTERVAL_MS`; no-op
+  while Meta is off/unconfigured): `lib/metaAds/spendSync.ts` re-reads 7 days of Insights
+  for CUSTOMER campaigns (never internal/admin owners) and writes only the difference per
+  campaign-day, ref `meta:<campaignId>:<date>` (Google keeps `gads:`).
+- `lib/wallet/enforce.ts`: one pause decision over the live daily budgets of BOTH
+  platforms (same 2x rule as Google; Meta has no schedule spread so every live Meta ad takes part).
+
+**Scope guard:** the job runs only with `META_ADS_MODE=allowlist` and only touches
+customers an admin invited (`users.meta_ads_enabled`). Everyone else (and any other mode)
+is skipped entirely: no Insights call, no ledger row, no log line, unchanged responses
+(proved in `routes/metaPlatformSplit.test.ts`). Internal/admin owners are never debited.
+
+Two independent switches, BOTH default **log-only** (any value except the literal `on`):
+
+| Env (advault-renderer) | log-only (default) | on |
+|---|---|---|
+| `META_SPEND_DEBIT` | logs `LOG-ONLY: would debit Meta spend`, writes no ledger row | writes `platform='meta'` spend rows |
+| `META_WALLET_ENFORCE` | logs `LOG-ONLY: would pause for funds across platforms`, pauses nothing | pauses Google and Meta entries |
+
+**7-day log-only calibration:** run with both log-only for a week (Meta tab of the pool
+account vs the pool Mercury card), compare the logged would-be debits and
+`meta_ad_daily_metrics.spend_micros` with the card charges, then enable `META_SPEND_DEBIT`
+for the first allowlisted customer.
+
+**Do not set `META_WALLET_ENFORCE=on` yet.** The Google resume sweep
+(`lib/billing/resume.ts`) and `GET /wallet` do not count Meta, and nothing resumes a Meta
+campaign paused for funds, so it would flap or strand ads. There is also no card-freeze
+backstop on Meta: a failed Meta pause only raises an ops alert. Those land with the
+launch guard and customer UI PR.
+
+Per-platform spend: `GET /billing/summary` -> `passThrough.byPlatform.{google,meta}`.
 
 **Rollback.** Setting `META_ADS_MODE` back to `internal` / `off` hides the Meta routes
 from invited customers at once but does **not** pause running ads (a bulk pause is a

@@ -426,6 +426,10 @@ export const ledgerEntries = pgTable(
     // spend rows, the Google date-segment key. Unique per wallet so a retried
     // webhook or a re-run spend sync cannot double-credit or double-debit.
     externalRef: text("external_ref"),
+    // Which ad platform a spend row belongs to ('google' | 'meta'; migration
+    // 0060). NULL for topup/fee/refund/manual adjustments. Soft split only:
+    // the wallet stays ONE balance.
+    platform: text("platform"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -433,6 +437,7 @@ export const ledgerEntries = pgTable(
     uniqueIndex("uq_ledger_wallet_ref")
       .on(t.walletId, t.externalRef)
       .where(sql`external_ref is not null`),
+    check("ledger_platform_check", sql`${t.platform} is null or ${t.platform} in ('google','meta')`),
     check(
       "ledger_type_check",
       sql`${t.type} in ('topup','spend','fee','refund','adjustment')`,
@@ -659,6 +664,13 @@ export const campaigns = pgTable(
     metaEffectiveStatus: text("meta_effective_status"),
     metaReviewFeedback: text("meta_review_feedback"),
     metaStatusCheckedAt: timestamp("meta_status_checked_at", { withTimezone: true }),
+    // Meta's own daily budget (migration 0060). NULL = daily_budget_cents. Google
+    // keeps daily_budget_cents; the wallet funds the SUM of both.
+    metaDailyBudgetCents: integer("meta_daily_budget_cents"),
+    // Meta's paused-for-funds / low-balance episode state (a campaign can run on
+    // both platforms, so the Google columns are not shared).
+    metaPausedForFundsAt: timestamp("meta_paused_for_funds_at", { withTimezone: true }),
+    metaLowBalanceAlertedAt: timestamp("meta_low_balance_alerted_at", { withTimezone: true }),
     launchedAt: timestamp("launched_at", { withTimezone: true }),
 
     // Google's own policy review of the campaign's single ad, copied by the
@@ -746,6 +758,7 @@ export const campaigns = pgTable(
     // A zero or negative daily budget would be accepted by this API and
     // rejected by Google with a much less obvious message.
     check("campaigns_budget_check", sql`${t.dailyBudgetCents} > 0`),
+    check("campaigns_meta_budget_check", sql`${t.metaDailyBudgetCents} is null or ${t.metaDailyBudgetCents} > 0`),
     // Google's radius targeting tops out well above this; the cap is a product
     // decision — past ~50 miles it stops being hyper-local advertising and
     // starts being an expensive way to reach people who will never visit.

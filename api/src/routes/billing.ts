@@ -20,6 +20,7 @@ import {
   getBalance,
   listEntries,
   sumEntriesByType,
+  sumSpendByPlatform,
 } from "../lib/wallet/index.js";
 import { providerByName, providerFor } from "../lib/payments/index.js";
 import { chargeMinor } from "../lib/pricing/index.js";
@@ -228,6 +229,9 @@ export async function billingRoutes(app: FastifyInstance) {
       // funded — a purely customer-funded advertiser never accrues spend rows.
       const totals = anyPlatform ? await sumEntriesByType(req.userId!) : {};
       const adSpendMinor = Math.abs(totals.spend ?? 0);
+      // Soft split of the ONE wallet by ad platform (ledger_entries.platform,
+      // migration 0060). Informational: the total above is unchanged.
+      const byPlatformMinor = anyPlatform ? await sumSpendByPlatform(req.userId!) : { google: 0, meta: 0 };
       const feeMinor = Math.abs(totals.fee ?? 0);
 
       return {
@@ -244,6 +248,10 @@ export async function billingRoutes(app: FastifyInstance) {
               adSpendMinor,
               display: formatMinor(adSpendMinor, currency),
               note: "Ad spend AdVault paid Google on your behalf.",
+              byPlatform: {
+                google: { adSpendMinor: byPlatformMinor.google, display: formatMinor(byPlatformMinor.google, currency) },
+                meta: { adSpendMinor: byPlatformMinor.meta, display: formatMinor(byPlatformMinor.meta, currency) },
+              },
             }
           : null,
         fees: {
