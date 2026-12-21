@@ -1530,14 +1530,23 @@ customers an admin invited (`users.meta_ads_enabled`, set only through
   gambling, crypto, adult, restricted goods, MLM; refused with 403
   `category_not_available` + `reason`). An allowlisted owner counts only while the
   mode is `allowlist` (`ownerTierOf`). Real estate stays admin/internal only.
-- **No spend sync or wallet yet**: Meta spend is the LLC's own card. Wallet debit,
-  per-platform ledger tags, pause-for-funds, bulk pause, Pixel and copy changes are
-  later PRs. Until the bulk pause exists, switching the mode off does NOT pause
-  running ads: pause them first.
+- **Shared wallet, soft per-platform split (PR 2, migration 0060)**: ONE wallet for
+  Google + Meta, `ledger_entries.platform` ('google' | 'meta' | NULL) for cost tracking
+  only, `campaigns.meta_daily_budget_cents` (NULL = `daily_budget_cents`, read through
+  `metaDailyMinor`), `meta_paused_for_funds_at`, `meta_low_balance_alerted_at`.
+  `render/metaSpendSync.ts` -> `lib/metaAds/spendSync.ts` (ref prefix `meta:`, customer
+  campaigns only) and `lib/wallet/enforce.ts` (one pause decision over both platforms).
+  Runs only in `META_ADS_MODE=allowlist` and only for `users.meta_ads_enabled`
+  customers; all others are skipped entirely. **Both ship LOG-ONLY**: `META_SPEND_DEBIT` (writes ledger rows) and
+  `META_WALLET_ENFORCE` (pauses) default `log-only`, only the literal `on` enables. Do not
+  enable ENFORCE before the resume sweep / `GET /wallet` count Meta (later PR). Spend by
+  platform: `GET /billing/summary` `passThrough.byPlatform`. Launch guard, customer UI,
+  Pixel, copy and the bulk pause are later PRs; until the bulk pause exists, switching the
+  mode off does NOT pause running ads: pause them first.
 - Special-category enum: `plan.ts` sends `HOUSING` only; `policy.ts` still names its
   internal `SpecialCategory` `CREDIT` (never sent to Meta, credit is blocked). Use
   `FINANCIAL_PRODUCTS_SERVICES` if credit is ever supported.
-- Tests: `lib/metaAds/*.test.ts` (pure), `routes/metaManaged.test.ts` (PGlite, Meta mocked).
+- Tests: `lib/metaAds/*.test.ts` (pure), `routes/metaManaged.test.ts` and `routes/metaPlatformSplit.test.ts` (PGlite, Meta mocked).
 
 ## Not used here
 

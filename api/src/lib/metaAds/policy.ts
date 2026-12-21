@@ -6,6 +6,11 @@ import { RESTRICTED_DETAIL, restrictedReason, type RestrictedReason } from "./re
 // fetch. An ordinary customer account only gets through as "allowlisted":
 // META_ADS_MODE=allowlist AND an admin set users.meta_ads_enabled.
 
+/** The daily budget Meta runs at: its own (migration 0060) or, when unset, the campaign's one budget. */
+export function metaDailyMinor(c: { dailyBudgetCents: number; metaDailyBudgetCents?: number | null }): number {
+  return c.metaDailyBudgetCents ?? c.dailyBudgetCents;
+}
+
 export type OwnerTier = "admin" | "internal" | "allowlisted" | "customer";
 
 export function metaOwnerTier(

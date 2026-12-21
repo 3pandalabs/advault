@@ -35,6 +35,7 @@ import { TEMPLATE_ENABLED, renderTemplate } from "./template.js";
 import { startSpendSync } from "./spendSync.js";
 import { startAdMetricsSync } from "./adMetricsSync.js";
 import { startMetaMetricsSync } from "./metaMetricsSync.js";
+import { startMetaSpendSync } from "./metaSpendSync.js";
 import { startFalBalanceWatch } from "./falBalanceWatch.js";
 import { noteFalFailure } from "../lib/vendors/fal.js";
 import { startPlatformBillingSweep } from "../lib/billing/managedCard.js";
@@ -779,6 +780,7 @@ async function main(): Promise<void> {
   // RENDER_CONCURRENCY like the YouTube upload worker.
   startAdMetricsSync();
   startMetaMetricsSync();
+  startMetaSpendSync();
   // Hourly fal credit check; pages ops when the balance runs low.
   startFalBalanceWatch();
   // Polls platform accounts waiting for their card and re-alerts the operator.

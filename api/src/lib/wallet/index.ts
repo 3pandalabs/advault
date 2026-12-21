@@ -13,6 +13,7 @@ import type { Currency } from "../pricing/index.js";
 // Nothing here is exported as a raw balance write. There is no setBalance().
 
 export type LedgerType = "topup" | "spend" | "fee" | "refund" | "adjustment";
+export type LedgerPlatform = "google" | "meta";
 
 export async function ensureWallet(userId: string, currency: Currency) {
   const [existing] = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
@@ -64,6 +65,8 @@ export async function applyEntry(args: {
   description?: string;
   campaignId?: string | null;
   externalRef?: string | null;
+  /** Ad platform of a spend row (migration 0060); omit for topups, fees, refunds. */
+  platform?: LedgerPlatform | null;
   /** Debits normally floor at zero; pass true to let a spend overshoot. */
   allowOverdraft?: boolean;
 }): Promise<{ balanceMinor: number }> {
@@ -93,6 +96,7 @@ export async function applyEntry(args: {
         description: args.description,
         campaignId: args.campaignId ?? null,
         externalRef: args.externalRef ?? null,
+        platform: args.platform ?? null,
       });
     } catch (err) {
       // 23505 on the (wallet_id, external_ref) index means we have already
@@ -153,6 +157,26 @@ export async function sumEntriesByType(userId: string): Promise<Record<string, n
 
   const out: Record<string, number> = {};
   for (const r of rows) out[r.type] = Number(r.total ?? 0);
+  return out;
+}
+
+/**
+ * Ad spend by platform (soft split of the ONE wallet, migration 0060): the net
+ * of spend rows and their restatement adjustments per platform, as a positive
+ * amount. Rows without a platform (fees, manual adjustments) are not counted.
+ */
+export async function sumSpendByPlatform(userId: string): Promise<Record<LedgerPlatform, number>> {
+  const rows = await db
+    .select({
+      platform: ledgerEntries.platform,
+      total: sql<string>`sum(${ledgerEntries.amountMinor})`,
+    })
+    .from(ledgerEntries)
+    .innerJoin(wallets, eq(ledgerEntries.walletId, wallets.id))
+    .where(and(eq(wallets.userId, userId), sql`${ledgerEntries.type} in ('spend','adjustment')`, sql`${ledgerEntries.platform} is not null`))
+    .groupBy(ledgerEntries.platform);
+  const out: Record<LedgerPlatform, number> = { google: 0, meta: 0 };
+  for (const r of rows) if (r.platform === "google" || r.platform === "meta") out[r.platform] = Math.abs(Number(r.total ?? 0));
   return out;
 }
 

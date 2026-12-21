@@ -421,6 +421,13 @@
       "when": 1796111400000,
       "tag": "0059_india_region",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796197800000,
+      "tag": "0060_meta_platform_split",
+      "breakpoints": true
     }
   ]
 }
