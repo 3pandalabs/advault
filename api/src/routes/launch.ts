@@ -8,6 +8,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
+import { markActivated as markAmbassadorActivated } from "../lib/ambassador/index.js";
 import { adAccounts, assets, campaigns, creatives } from "../db/schema.js";
 import { ensurePlanForRunning, syncPlanBillingForUser } from "../lib/planBilling/index.js";
 import {
@@ -584,6 +585,9 @@ export async function launchRoutes(app: FastifyInstance) {
 
         // Fire-and-forget: a SiteVault failure never fails the launch; the sweep retries.
         if (updated?.siteVideoWanted) pushSiteVideoSoon(campaignId);
+
+        // Ambassador program (lib/ambassador): first ad live = the key action, set once. Never blocks the launch.
+        await markAmbassadorActivated(db, req.userId!).catch((err) => req.log.warn({ err }, "ambassador activation failed"));
 
         // An ad runs now: the plan bills (un-stops a stopping one). Never throws.
         await syncPlanBillingForUser(req.userId!);

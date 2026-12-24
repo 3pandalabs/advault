@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin, requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import { recordCommissionSafely } from "../lib/referrals/index.js";
+import { recordPaymentSafely as recordAmbassadorPayment } from "../lib/ambassador/index.js";
 import { netRevenueMinor } from "../lib/referrals/policy.js";
 import { stripeEventFacts } from "../lib/referrals/stripeEvent.js";
 import { campaigns, subscriptionInvoices, subscriptions, users } from "../db/schema.js";
@@ -530,6 +531,14 @@ export async function subscriptionRoutes(app: FastifyInstance) {
                 grossMinor: invoiceChargeMinor(invoice),
                 revenueMinor: netRevenueMinor(invoiceChargeMinor(invoice), invoice.budgetMinor ?? 0),
               },
+              (m) => req.log.info(m),
+            );
+          }
+          // Ambassador program (lib/ambassador): a real plan payment makes a referred user "paying".
+          if (!result.alreadyApplied && invoiceChargeMinor(invoice) > 0 && !stripeEventFacts(event.raw).testMode) {
+            await recordAmbassadorPayment(
+              db,
+              { userId: invoice.userId, sourceKind: "invoice", sourceId: invoice.id, stripeRefs: stripeEventFacts(event.raw).stripeRefs },
               (m) => req.log.info(m),
             );
           }

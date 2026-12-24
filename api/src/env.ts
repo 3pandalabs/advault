@@ -45,6 +45,11 @@ export const env = {
   // normally, so a missing ops secret can't take a deploy down.
   METRICS_TOKEN: process.env.METRICS_TOKEN ?? "",
 
+  // Central counter Worker (ambassador referral codes, lib/ambassador). Only
+  // GET /ref/check is called, with a short timeout; when it is down the
+  // sign-up is tagged anyway. Optional, public URL, no credential.
+  REF_COUNTER_URL: (process.env.REF_COUNTER_URL || "https://counts.3pandalabs.com").replace(/\/+$/, ""),
+
   // Optional bearer for GET /admin/metrics, so a server-side caller (the org
   // admin site's Worker) can read per-campaign ad performance without an admin
   // user session. Deliberately NOT the shared METRICS_TOKEN: that token is held

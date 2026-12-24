@@ -685,6 +685,9 @@ export function register(input: {
   whatsappOptIn?: boolean;
   /** The 3pl_ref cookie's partner code (lib/referral.ts, api migration 0052). */
   referralCode?: string;
+  /** The av_ref cookie's ambassador code + random device id (lib/ambassador.ts, api migration 0061). */
+  ref?: string;
+  deviceId?: string;
   /** India pilot: the page they signed up on ("IN" from /in/*). Fixed for good. */
   region?: "US" | "IN";
 }) {

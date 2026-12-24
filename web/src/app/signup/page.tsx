@@ -14,6 +14,7 @@ import { rememberedAdCampaignId, rememberedGclid } from "@/lib/adAttribution";
 import { trackCompleteRegistration } from "@/lib/metaPixel";
 import { rememberedUtm } from "@/lib/utmAttribution";
 import { currentReferralCode } from "@/components/ReferralCapture";
+import { deviceId, storedAmbassadorCode } from "@/lib/ambassador";
 import { OptInCheckbox, PhoneFields } from "@/components/WhatsAppOptIn";
 import { WHATSAPP_UI_ENABLED } from "@/lib/whatsappUi";
 import { DEFAULT_COUNTRY_CODE, composePhone, looksLikePhone } from "@/lib/phone";
@@ -75,6 +76,9 @@ export default function SignupPage() {
         utm: rememberedUtm(),
         // referralCode: the partner link that brought this browser here (3pl_ref cookie, 60 days).
         referralCode: currentReferralCode(),
+        // ref + deviceId: ambassador program (av_ref cookie, 30 days; random device id, stored hashed). The user gets no reward.
+        ref: storedAmbassadorCode() ?? undefined,
+        deviceId: deviceId(),
         ...(phone ? { phone, whatsappOptIn } : {}),
         ...(onIndiaPage ? { region: "IN" as const } : {}),
       };

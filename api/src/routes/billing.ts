@@ -9,6 +9,7 @@ import { z } from "zod";
 import { requireAdmin, requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import { recordCommissionSafely } from "../lib/referrals/index.js";
+import { recordPaymentSafely as recordAmbassadorPayment } from "../lib/ambassador/index.js";
 import { stripeEventFacts } from "../lib/referrals/stripeEvent.js";
 import { adAccounts, campaigns, payments, users } from "../db/schema.js";
 import { env } from "../env.js";
@@ -496,6 +497,16 @@ export async function billingRoutes(app: FastifyInstance) {
             grossMinor: payment.amountMinor,
             revenueMinor: payment.amountMinor,
           },
+          (m) => req.log.info(m),
+        );
+      }
+
+      // Ambassador program (lib/ambassador): a paid campaign creation fee makes a
+      // referred user "paying". Top-ups are ad budget, not the key action.
+      if (payment.purpose === "creation_fee" && payment.amountMinor > 0 && !stripeEventFacts(event.raw).testMode) {
+        await recordAmbassadorPayment(
+          db,
+          { userId: payment.userId, sourceKind: "creation_fee", sourceId: payment.id, stripeRefs: stripeEventFacts(event.raw).stripeRefs },
           (m) => req.log.info(m),
         );
       }

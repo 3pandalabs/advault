@@ -3,6 +3,7 @@ import { db } from "../db/index.js";
 import { routeStripeEvent } from "../lib/payments/stripeRouting.js";
 import { stripeSignatureValid } from "../lib/payments/stripe.js";
 import { applyStripeReversal } from "../lib/referrals/index.js";
+import { applyReversal as applyAmbassadorReversal } from "../lib/ambassador/index.js";
 import { stripeReversalOf } from "../lib/referrals/stripeEvent.js";
 
 // AdVault's single Stripe webhook endpoint. See lib/payments/stripeRouting.ts.
@@ -42,6 +43,12 @@ export async function stripeWebhookRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: "invalid_signature" });
       }
       const r = await applyStripeReversal(db, reversal);
+      // Ambassador program (lib/ambassador): a refund or dispute marks the matching payment, so it stops counting.
+      await applyAmbassadorReversal(db, {
+        kind: reversal.kind,
+        stripeRefs: reversal.stripeRefs,
+        amountRefundedMinor: reversal.kind === "refund" ? reversal.amountRefundedMinor : undefined,
+      }).catch((err) => req.log.warn({ err }, "ambassador reversal failed"));
       return reply.code(200).send({ ok: true, referralCommissionsChanged: r.changed });
     }
 
