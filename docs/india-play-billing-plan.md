@@ -62,12 +62,12 @@ Assumptions as in section 2: Play fee 15% taken after removing 18% GST (UNVERIFI
 | Break-even "Standard" (2 ad days a week) | **Rs 5,299** | 3,290 | 4,491 | 674 | 3,817 | 57 | 99 | 260 | 100 | **+11** (about zero) |
 | Comfortable "Growth" (2 ad days a week) | **Rs 5,999** | 3,290 | 5,084 | 763 | 4,321 | 65 | 99 | 260 | 100 | **+508** |
 | Standard, USD sub-account paid from the USD card (no Mercury FX) | Rs 5,299 | 3,290 | 4,491 | 674 | 3,817 | 57 | 0 | 260 | 100 | +110 |
-| Standard if GST 18% is added to the ad spend (worst case, row 2) | Rs 5,299 | 3,290 + 592 | 4,491 | 674 | 3,817 | 57 | 99 | 260 | 100 | **-481** |
-| Rs 1,499 as in the owner's first example | Rs 1,499 | 3,290 | 1,270 | 191 | 1,080 | 16 | 99 | 260 | 100 | **-2,276** |
+| Standard if GST 18% is added to the ad spend (worst case, row 2) | Rs 5,299 | 3,290 + 592 | 4,491 | 674 | 3,817 | 57 | 99 | 260 | 100 | **-581** |
+| Rs 1,499 as in the owner's first example | Rs 1,499 | 3,290 | 1,270 | 191 | 1,080 | 16 | 99 | 260 | 100 | **-2,685** |
 
 Everything is per shop per month. Cash float: the LLC pays Google about a month before Play pays out (payout timing UNVERIFIED), about one month of budget a shop, about Rs 3,290.
 
-Recommendation, "launchable first, margin second": launch **one plan at Rs 5,299 ("Standard", 2 ad days a week)** at about zero margin, because it is the smallest plan whose reach is credible and it needs no unproven product change. Add the **Rs 3,499 Starter** only if the Reach Planner pull (section 4) shows one ad day a week still reaches a useful number of people, and the product allows a budget below the US-style Rs 3,300 minimum top-up. Keep Rs 5,999 as the price if the owner wants a cushion against GST-on-ad-spend or FX drift (it survives the worst-case GST row only at about Rs +20). Never launch below the break-even in the table; the Rs 1,499 example loses about Rs 2,300 a shop.
+Recommendation, "launchable first, margin second": launch **one plan at Rs 5,299 ("Standard", 2 ad days a week)** at about zero margin, because it is the smallest plan whose reach is credible and it needs no unproven product change. Add the **Rs 3,499 Starter** only if the Reach Planner pull (section 4) shows one ad day a week still reaches a useful number of people, and the product allows a budget below the US-style Rs 3,300 minimum top-up. Keep Rs 5,999 as the price if the owner wants a cushion against GST-on-ad-spend or FX drift (in the worst-case GST row it is still about Rs -84, so about Rs 6,500 would be needed to cover it). Never launch below the break-even in the table; the Rs 1,499 example loses about Rs 2,700 a shop.
 
 Play prices must be allowed points in the Console (Fact check row 7). The fixed monthly budget is part of the plan (no top-ups in India P0), so the cash exposure per shop is bounded by the plan.
 
@@ -116,7 +116,7 @@ Fee-only fallback (documented, not built unless T1/T2 or Google's verification f
 2. Will the owner create the two test sub-accounts (INR and USD, no spend) so T1/T2 can run first? **Recommend yes, this week.**
 3. If Google asks the shop for documents: option (a), (b) or (c) in A.4? **Recommend (a) then (c).**
 4. Accept the cash float (about one month of budget a shop, about Rs 3,290) and a per-shop Mercury card limit with an FX buffer? **Recommend yes**, capped to 50 active shops until the float is proven.
-5. Accept a GST-on-ad-spend worst case (-Rs 481 a shop at Rs 5,299)? **Recommend yes for the first 20 shops**; adviser answer (row 2) before scaling, otherwise move to Rs 5,999.
+5. Accept a GST-on-ad-spend worst case (-Rs 581 a shop at Rs 5,299)? **Recommend yes for the first 20 shops**; adviser answer (row 2) before scaling, otherwise move to Rs 5,999.
 6. Engage an Indian adviser now for rows 1-4 in A.2 (needed before taking real money)? **Recommend yes.**
 7. Still open from section 12: Hindi first, trial or intro price (none), trademark search (yes), updating the standing decisions and `CLAUDE.md` "Android payments" section after approval (yes).
 
