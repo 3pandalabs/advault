@@ -170,7 +170,9 @@ minimum and W-9 line: ONE config, `lib/referrals/config.ts`.
   meetsMinimum, paidThisYearMinor, needsW9}` for commissions payable before the month's end;
   `GET /admin/referrals/payouts.csv?month=`; `POST /admin/referrals/mark-paid
   {partnerUserId, month, payoutRef?}` (idempotent); `POST /admin/referrals/commissions/:id/reverse
-  {reason}` (409 `not_reversible` once paid).
+  {reason}` (409 `not_reversible` once paid); `GET /admin/referrals/code-exists?code=` (same guard;
+  code A-Z0-9 4-20, any case, else 400 `invalid_code`) → `{exists}` boolean only, true if it is a partner
+  code (ambassador codes not covered until PR #238's migration is on main).
 - Account deletion clears the partner's payout email; commission rows stay.
 
 ## Assets

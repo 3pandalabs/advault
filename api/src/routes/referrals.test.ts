@@ -355,6 +355,28 @@ describe("partner dashboard and admin payouts", () => {
     expect((await app.inject({ method: "GET", url: "/admin/referrals/payouts?month=nope", headers: { authorization: `Bearer ${ADMIN}` } })).statusCode).toBe(400);
   });
 
+  it("code-exists: guarded, validated, case-insensitive, boolean only", async () => {
+    const url = (c: string) => `/admin/referrals/code-exists?code=${c}`;
+    const auth = { authorization: `Bearer ${ADMIN}` };
+    expect((await app.inject({ method: "GET", url: url("ABCD1234") })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: url("ABCD1234"), headers: { authorization: "Bearer wrong" } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: url("ABCD1234"), headers: { authorization: `Bearer ${sign(partner)}` } })).statusCode).toBe(403);
+    for (const bad of ["abc", "AB-CD12", "A".repeat(21)]) {
+      const r = await app.inject({ method: "GET", url: url(bad), headers: auth });
+      expect(r.statusCode).toBe(400);
+      expect(r.json()).toEqual({ error: "invalid_code" });
+    }
+    expect((await app.inject({ method: "GET", url: "/admin/referrals/code-exists", headers: auth })).statusCode).toBe(400);
+    const me = await app.inject({ method: "GET", url: "/referrals/me", headers: { authorization: `Bearer ${sign(partner)}` } });
+    const code = (me.json() as { code: string }).code;
+    for (const c of [code, code.toLowerCase()]) {
+      const r = await app.inject({ method: "GET", url: url(c), headers: auth });
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toEqual({ exists: true });
+    }
+    expect((await app.inject({ method: "GET", url: url("ZZZZ9999"), headers: auth })).json()).toEqual({ exists: false });
+  });
+
   it("lists payable per partner for the month, exports CSV, and marks paid once", async () => {
     const auth = { authorization: `Bearer ${ADMIN}` };
     // October: the October payment's hold ends 10-31, inside October.

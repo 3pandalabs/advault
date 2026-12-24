@@ -422,3 +422,10 @@ export async function reverseCommission(db: Db, id: string, reason: string, now 
   );
   return Boolean(r[0]);
 }
+
+/** True when `code` (any case) is an existing partner code. Boolean only. */
+export async function partnerCodeExists(db: Db, code: string): Promise<boolean> {
+  const r = await db.execute(sql`select 1 as x from referral_partners where code = ${code.toUpperCase()} limit 1`);
+  const rows = (r as unknown as { rows?: unknown[] }).rows ?? (r as unknown as unknown[]);
+  return rows.length > 0;
+}
