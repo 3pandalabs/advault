@@ -157,7 +157,7 @@ Files: `api/src/lib/pricing/index.ts` (`CPM_MINOR.INR`), `api/src/lib/wallet/top
 - Create in Play Console (organisation account for 3PandaLabs LLC): subscription **`advault_in_offer`** (base plan monthly Rs 999) and **`advault_in_managed`** (monthly Rs 1,499). Prices are GST-inclusive; pick Rs x99 style points that the Console allows (Fact check row 7). Keep every price under Rs 5,000 and far under Rs 15,000.
 - Only India (INR) is activated for these products. US region stays on Stripe/web (unchanged).
 - Backwards-compatible product IDs: never reuse or edit an ID after launch; new tiers are new IDs.
-- Free trial and intro price: **do not use at launch** (more RBI/UPI edge cases, fewer disputes). Decision for the owner (section 11).
+- Free trial and intro price: **do not use at launch** (more RBI/UPI edge cases, fewer disputes). Decision for the owner (section 12).
 - Configure grace period (suggested 7 days) and account hold (suggested 30 days); verify what the Console allows and write the final numbers into the runbook.
 
 ### 5.2 Client (web inside the TWA)
@@ -294,7 +294,7 @@ Single source for the India text: a constant in `web/src/lib/india.ts`; US strin
 - AdVault may refuse, edit, pause or remove any ad (takedown exists); category list published.
 - Honest fee disclosure: what AdVault earns, what Google earns, what Play takes; no "100% to Google" claim.
 - Customer videos stay **UNLISTED** on the org channel (existing behaviour; keep).
-- Contact only "AdVault by 3PandaLabs", 3pandas@3pandalabs.com, +1 (332) 316-8453; no postal address; if Indian law demands a grievance officer address or nodal officer, that is an adviser item (section 9), not something to invent.
+- Contact only "AdVault by 3PandaLabs", 3pandas@3pandalabs.com, +1 (332) 316-8453; no postal address; if Indian law demands a grievance officer address or nodal officer, that is an adviser item (section 10), not something to invent.
 
 ### 8.4 DPDP (main duties from about 13 May 2027)
 Privacy notice at collection (what, why, who: Google, Anthropic, fal, Cloudflare, SiteVault...), explicit consent record per purpose (store: purpose, text version, time, region; append-only like `terms_acceptances`), a way to withdraw consent and erase data (account deletion exists, anonymises), a published contact for questions and a grievance process (reply within 90 days per desk research), breach runbook (notify the Board and affected people, 72 hours for details per desk research), children's data not collected. Customer photos can include people: consent attestation exists. India representative not required: UNVERIFIED.
