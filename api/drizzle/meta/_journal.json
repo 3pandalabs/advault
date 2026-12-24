@@ -435,6 +435,13 @@
       "when": 1796284200000,
       "tag": "0061_ambassador_referral",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796370600000,
+      "tag": "0062_ambassador_actions",
+      "breakpoints": true
     }
   ]
 }

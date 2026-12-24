@@ -15,6 +15,7 @@ import {
   recordOffer,
   sendPreview,
 } from "../lib/offers/index.js";
+import { markVideoApprovedSafely } from "../lib/ambassador/index.js";
 import { inferOfferExpiry } from "../lib/offers/policy.js";
 import { hasMonthlyOffers, hasOfferChanges, type ProductLine } from "../lib/pricing/index.js";
 import { handleSwapInbound } from "../lib/offerSwap/whatsapp.js";
@@ -229,6 +230,8 @@ export async function offerRoutes(app: FastifyInstance) {
         if (!cycle) return reply.code(404).send({ error: "no_such_cycle" });
 
         const approved = await approveCycle(cycle.id);
+        // Ambassador program: the owner's first video approval (set once; never for a render).
+        await markVideoApprovedSafely(db, req.userId!, (m) => req.log.info(m));
         return { status: approved.status, expiresAt: approved.offerExpiresAt };
       },
     );

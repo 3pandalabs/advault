@@ -138,6 +138,9 @@ export const users = pgTable(
     deviceHash: text("device_hash"),
     signupNetHash: text("signup_net_hash"),
     activatedAt: timestamp("activated_at", { withTimezone: true }),
+    // Ambassador actions (0062): set once, never backfilled.
+    firstVideoApprovedAt: timestamp("first_video_approved_at", { withTimezone: true }),
+    secondPaymentAt: timestamp("second_payment_at", { withTimezone: true }),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1803,6 +1806,7 @@ export const ambassadorPayments = pgTable("ambassador_payments", {
   stripeRefs: text("stripe_refs").array().notNull().default(sql`'{}'::text[]`),
   paidAt: timestamp("paid_at", { withTimezone: true }).notNull().defaultNow(),
   refundedAt: timestamp("refunded_at", { withTimezone: true }),
+  renewal: boolean("renewal").notNull().default(false),
 });
 
 // Referral program (0052, lib/referrals). See the migration for what each holds.

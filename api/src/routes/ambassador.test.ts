@@ -233,7 +233,7 @@ describe("activation, payments and the metrics aggregate", () => {
     await lib.markActivated(db, flagged);
 
     const m = await forCode("METR1234");
-    expect(m).toEqual({ code: "METR1234", signups: 7, activated: 2, qualified: 2, flagged: 1 });
+    expect(m).toMatchObject({ code: "METR1234", signups: 7, activated: 2, qualified: 2, flagged: 1 });
   });
 
   it("a refund webhook marks the payment, and it stops counting", async () => {
@@ -269,7 +269,7 @@ describe("activation, payments and the metrics aggregate", () => {
 
   it("exposes counts only: no ids, emails or hashes", async () => {
     const out = await metrics.ambassadorMetrics(db);
-    expect(out.ambassadorProgram).toEqual({ pointsPerQualified: 20 });
-    for (const r of out.referrals) expect(Object.keys(r).sort()).toEqual(["activated", "code", "flagged", "qualified", "signups"]);
+    expect(out.ambassadorProgram.pointsPerQualified).toBe(20);
+    for (const r of out.referrals) expect(Object.keys(r).sort()).toEqual(["actions", "activated", "code", "flagged", "qualified", "signups"]);
   });
 });

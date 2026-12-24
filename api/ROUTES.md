@@ -12,7 +12,7 @@ is meant to be readable without a login.
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/health` | none | `{ ok: true }` |
-| GET | `/metrics` | `METRICS_TOKEN` bearer | Shared org envelope. 503 when the token is unset. Since 0061 two extra top-level keys: `referrals: [{code, signups, activated, qualified, flagged}]` (ambassador program, per code, real customers only, aggregates with no personal data) and `ambassadorProgram: {pointsPerQualified}` (20). |
+| GET | `/metrics` | `METRICS_TOKEN` bearer | Shared org envelope. 503 when the token is unset. Since 0061 two extra top-level keys: `referrals: [{code, signups, activated, qualified, flagged, actions: {first_ad_launched, first_video_approved, renewed_second_month}}]` (ambassador program, per code, real customers only, aggregates with no personal data; `actions` = distinct non-flagged tagged users who did it, since 0062) and `ambassadorProgram: {pointsPerQualified (20), actions: [ids], actionPoints: {5, 3, 10}}`. |
 
 ## Auth
 

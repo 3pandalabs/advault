@@ -1,3 +1,4 @@
+import { markVideoApprovedSafely } from "../lib/ambassador/index.js";
 import { queueOtherFormat } from "../lib/uploads/otherFormat.js";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -107,6 +108,14 @@ export async function videoReviewRoutes(app: FastifyInstance) {
       if (!updated) return reply.code(409).send({ error: "already_reviewed" });
 
       if (t.next === "approved") {
+        // Ambassador program: the owner's first approved video (set once).
+        const [owner] = await db
+          .select({ userId: campaigns.userId })
+          .from(creatives)
+          .innerJoin(campaigns, eq(campaigns.id, creatives.campaignId))
+          .where(eq(creatives.id, creativeId))
+          .limit(1);
+        if (owner) await markVideoApprovedSafely(db, owner.userId, (m) => req.log.info(m));
         await enqueueYoutubeUpload(creativeId);
         // One video is enough: AdVault makes the other shape from it.
         await queueOtherFormat(creativeId);

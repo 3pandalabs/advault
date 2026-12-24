@@ -22,6 +22,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Points an ambassador earns per qualified AdVault customer. The admin site can edit this later. */
 export const AMBASSADOR_POINTS_PER_QUALIFIED = 20;
+/** Suggested points per action (0062); the consumer decides what to pay. */
+export const AMBASSADOR_ACTION_POINTS = { first_ad_launched: 5, first_video_approved: 3, renewed_second_month: 10 } as const;
 /** The first payment must land within this many days of sign-up. */
 export const AMBASSADOR_PAID_WITHIN_DAYS = 30;
 /** A payment refunded (or disputed) within this many days of being made does not count. Also the hold before it counts. */
