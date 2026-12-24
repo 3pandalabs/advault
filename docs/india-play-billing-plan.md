@@ -6,6 +6,8 @@ Owner approved the plan request. For AdVault only this is an exception to two st
 unchanged; RsvpVault stays free. The owner accepts a profit margin of roughly zero in India, so this plan
 optimises for **launchability**, and still shows the real numbers.
 
+**Read section A first: the owner changed the model to all-in, Play only, one interface. It overrides the fee-only recommendation in sections 0, 2, 6, 11 and 12.**
+
 Desk research, not legal advice. Items marked VERIFIED were read from a primary or official page on
 2026-12-23. Anything an Indian adviser must confirm is in section 10.
 
@@ -14,7 +16,113 @@ No personal names or postal address appear in this plan or in any text it propos
 
 ---
 
-## 0. Summary and the three things that change the example
+## A. DECISION UPDATE (owner, 2026-12-23): all-in, Play only, one interface
+
+**This section replaces the "recommend fee-only" advice in sections 0, 2, 6, 11 and 12 wherever they conflict.** Owner decision: customers pay ONLY AdVault, ONLY through Google Play, in ONE interface (the Android app). AdVault pays Google Ads itself (the "all-in" model). Thin or negative margin is accepted. The only thing that overrides this is a real legal or compliance blocker. Fee-only (the shop pays Google directly, section 2 row C) stays documented as the **fallback** if a validateOnly test or Google's verification fails.
+
+**Is there a legal BLOCKER? No. The desk research found none (section A.2).** It found three UNVERIFIED items that can still break the model for operational reasons (Google accepting the LLC as payer, GST on ad spend, an adviser's view of FEMA/GST registration). The first P0 step is the two cheap tests that settle the first two.
+
+### A.1 First P0 step: the two cheap `validateOnly` tests (1 day, no spend)
+
+They gate the all-in model. Both use only `validateOnly: true` mutates on a throw-away Google Ads account (nothing is created or charged; the existing launch route already supports `validateOnly`). Owner action: create one INR test sub-account (needs login, no spend) and one USD test sub-account under the manager account.
+
+| Test | Question | How | Pass means | Fail means |
+|---|---|---|---|---|
+| T1 | Does Google Ads accept the LLC's US payments profile and USD Mercury card for an **INR** sub-account, and what is the INR daily minimum? | In the INR test account: add the LLC payments profile as billing setup (UI step, one time), then `validateOnly` a Demand Gen launch at Rs 100/day and read `budget_per_day_minimum_error_details` | Billing accepted; real INR floor known | Needs T2, or an Indian payments profile (out of scope): fall back to fee-only |
+| T2 | Can a **USD** sub-account run Demand Gen **targeting India** (PIN, city, radius, Hindi language)? | `validateOnly` launch in the USD account with `IN` geo targets and language `hi` | Indian shops can be USD sub-accounts paid from the existing card with no INR billing code at all | INR account is mandatory, so T1 must pass |
+
+Also read, in the same session (free): the verification tasks Google shows on each test sub-account (which question, which documents) and who is shown as "Ads funded by". Record all answers in this file under Fact check rows 10, 12, 12b, 13.
+
+### A.2 Legal blockers check (all-in model)
+
+Status: BLOCKER = cannot proceed as designed; MANAGEABLE = a known rule we can comply with; UNVERIFIED = no primary source found, adviser must confirm. Desk research, not legal advice.
+
+| # | All-in risk | Status | What I found (source) | What an Indian adviser must confirm |
+|---|---|---|---|---|
+| 1 | The LLC (a US entity) pays Indian-targeted ad spend to Google in USD | MANAGEABLE (law) / UNVERIFIED (Google acceptance) | No source says a foreign company may not pay Google for ads that target India. FEMA binds persons resident in India, not a US LLC paying a Google entity abroad (general principle, UNVERIFIED for this case). Whether Google Ads accepts a US payments profile for an INR account is the open operational question (T1; Google says some payment methods can't be used with non-local currencies: https://support.google.com/google-ads/answer/2375433). | That no Indian filing or approval is needed for a foreign advertiser targeting India; the right currency and entity for the Google billing. |
+| 2 | GST on ad spend billed to the LLC | UNVERIFIED (margin risk, not a legal bar) | Google charges 18% GST on invoices to India **billing addresses**, split CGST+SGST or IGST (https://support.google.com/paymentscenter/answer/7398224). The LLC has a US address and no GSTIN. If Google bills the LLC's US profile, India GST should not apply; if an INR account is billed by Google India it does, and the LLC cannot claim input credit. Worst case +18% on the budget: +Rs 592 a shop a month at Rs 3,290 (section A.3 shows the row). | Whether an INR account paid by a US profile is billed with or without India GST; whether the LLC needs a GST registration for anything. |
+| 3 | RBI/FEMA angle: a foreign entity receives INR via Play and pays Google | MANAGEABLE / UNVERIFIED | Indian shops pay Google Play in INR; Google collects and remits the GST and pays the LLC in USD (https://support.google.com/product-documentation/answer/15152449, https://support.google.com/googleplay/android-developer/answer/1169947). The LLC never receives rupees in India and holds no Indian account. RBI's e-mandate framework (https://rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=13374) binds issuers and Play as merchant; our price is far under Rs 15,000. Whether a shop's purchase from Google (a foreign-owned service) raises anything for the shop, such as TDS or remittance rules, is not covered anywhere I found. | That a business buyer paying Google Play for a foreign developer's service needs no TDS, equalisation levy (abolished 1 Apr 2025 per desk research) or remittance step; that the LLC's receipts need no Indian registration. |
+| 4 | Google's rule on reselling and "who pays" | UNVERIFIED | Google requires a separate account per end-advertiser, the manager answers Yes to "agency", and "for verified agency accounts your client's payment profile will be used"; disclosures read "Ads funded by (payment profile name)" (https://support.google.com/adspolicy/answer/15577076, https://support.google.com/adspolicy/answer/6086450). Nothing says an agency may not pay and re-bill its client (that is how agencies work), but nothing says Google accepts "the manager's profile pays" without the client's own verification either. We already answered Yes (29 Nov) and who-pays "3PANDALABS LLC" (23 Dec) for our own account. Each shop's sub-account must be verified with the shop's own legal name and documents. Google may also show "Ads funded by 3PANDALABS LLC" on an Indian shop's ad. | What Google actually asks per shop sub-account (T1/T2 session) and whether it will accept the LLC as payer. If Google insists on the client's profile, the model becomes fee-only (fallback). |
+| 5 | Play policy on bundling ad spend into the in-app price | MANAGEABLE | The Payments policy says subscriptions and "cloud software or services" must use Play Billing and the price must be stated clearly and match the Play billing screen (https://support.google.com/googleplay/android-developer/answer/9858738). Nothing found forbids a subscription whose price covers a service that includes third-party media buying. Play's 15% and GST apply to the whole price, which is the margin cost. | That the listing and paywall copy describe the product honestly ("includes your ad budget"). |
+| 6 | Consumer protection and CCPA dark-pattern rules | MANAGEABLE | Treat small shops as consumers; plain pricing; two-tap cancel through Play; disclose that Play's fee, GST and Google's cost are inside the price; no hidden renewal; refund rules follow Play (desk research rows 7a/7b: https://www.jsalaw.com/newsletters-and-updates/ccpa-issues-guidelines-for-prevention-and-regulation-of-dark-patterns-2023/). | Wording of auto-renewal and fee disclosure; whether an India grievance officer is needed. |
+| 7 | Online Gaming Act and other banned ad categories | MANAGEABLE (higher stakes in all-in) | We make the ad and we also pay for and place it, which is closer to "making and publishing" than fee-only. Up to 2 years and/or Rs 50 lakh for advertising a money game (secondary sources, Fact check 15). The hard filter (section 8.1) is a launch precondition either way. | Whether the "ad maker/payer" role carries more exposure than fee-only. |
+| 8 | Income tax, permanent establishment, treaty | MANAGEABLE / UNVERIFIED | Desk research: SEP thresholds Rs 2 crore or 3 lakh users, treaty needs a US TRC and Form 10F for a pass-through LLC, online ad payments held not royalty. Unchanged by all-in. | Section 10 items 1-3. |
+| 9 | Trademark "AdVault" | UNVERIFIED | Unchanged: search IP India and the USPTO. | Section 10 item 4. |
+
+Conclusion: **no BLOCKER found.** Row 2 and row 4 can change the economics or force the fallback, and rows 1, 3 need an adviser's confirmation before taking money. Do not start charging real customers until T1/T2 results and the adviser's sign-off on rows 1-4 are recorded here.
+
+### A.3 All-in pricing (GST-inclusive Play price, Rs 94 per US$, budget at the practical Google minimum)
+
+Assumptions as in section 2: Play fee 15% taken after removing 18% GST (UNVERIFIED; on gross price add about 0.15 x GST), payout FX 1.5% (UNVERIFIED), Mercury FX 3% on non-USD spend (VERIFIED) when the INR account is paid by the USD card, render Rs 260 (one standard ad a month, no credits), support Rs 100. Ad budget: Rs 3,290 a month is about US$35 (2 days a week at the Rs 470 floor); Rs 2,044 is 1 day a week (4.35 days at Rs 470). Both budget figures depend on the INR floor from T1 (UNVERIFIED).
+
+| Price point | Play price | Budget to Google | Ex-GST | Play fee | Net to LLC | Payout FX | Mercury FX | Render | Support | **Margin / shop / month** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Cheapest viable "Starter" (1 ad day a week) | **Rs 3,499** | 2,044 | 2,965 | 445 | 2,520 | 38 | 61 | 260 | 100 | **+17** (about zero) |
+| Reference: Rs 3,999 with the 2-day budget | Rs 3,999 | 3,290 | 3,389 | 508 | 2,881 | 43 | 99 | 260 | 100 | **-911** (negative) |
+| Break-even "Standard" (2 ad days a week) | **Rs 5,299** | 3,290 | 4,491 | 674 | 3,817 | 57 | 99 | 260 | 100 | **+11** (about zero) |
+| Comfortable "Growth" (2 ad days a week) | **Rs 5,999** | 3,290 | 5,084 | 763 | 4,321 | 65 | 99 | 260 | 100 | **+508** |
+| Standard, USD sub-account paid from the USD card (no Mercury FX) | Rs 5,299 | 3,290 | 4,491 | 674 | 3,817 | 57 | 0 | 260 | 100 | +110 |
+| Standard if GST 18% is added to the ad spend (worst case, row 2) | Rs 5,299 | 3,290 + 592 | 4,491 | 674 | 3,817 | 57 | 99 | 260 | 100 | **-481** |
+| Rs 1,499 as in the owner's first example | Rs 1,499 | 3,290 | 1,270 | 191 | 1,080 | 16 | 99 | 260 | 100 | **-2,276** |
+
+Everything is per shop per month. Cash float: the LLC pays Google about a month before Play pays out (payout timing UNVERIFIED), about one month of budget a shop, about Rs 3,290.
+
+Recommendation, "launchable first, margin second": launch **one plan at Rs 5,299 ("Standard", 2 ad days a week)** at about zero margin, because it is the smallest plan whose reach is credible and it needs no unproven product change. Add the **Rs 3,499 Starter** only if the Reach Planner pull (section 4) shows one ad day a week still reaches a useful number of people, and the product allows a budget below the US-style Rs 3,300 minimum top-up. Keep Rs 5,999 as the price if the owner wants a cushion against GST-on-ad-spend or FX drift (it survives the worst-case GST row only at about Rs +20). Never launch below the break-even in the table; the Rs 1,499 example loses about Rs 2,300 a shop.
+
+Play prices must be allowed points in the Console (Fact check row 7). The fixed monthly budget is part of the plan (no top-ups in India P0), so the cash exposure per shop is bounded by the plan.
+
+### A.4 The full flow, one interface (the Android app, zero web steps)
+
+1. **Install** from Google Play. Opening the app asks "India or United States" and language (English/Hindi); India sets the account region at signup (never from IP). No web page is needed. (Password-reset links arrive by email and should open the app through Android App Links; confirm in P0 testing.)
+2. **Sign up** in the app: email and password, mobile (+91), business name as the shop calls it, **shop legal name** as on its registration (see below), business type, business category. The category runs through the blocked-category filter immediately.
+3. **Subscribe** through Google Play (UPI AutoPay or card) on the in-app paywall: the price, "includes your Google ad budget of about Rs X a month", how to cancel. No Stripe, no web link, no web text.
+4. **Upload** photos and logo, enter the offer (camera/gallery through the browser file inputs the app already uses). Two attestation ticks (existing). RERA number and regulator site for property.
+5. **Choose the area**: PIN code or city and a radius, in the app. Budget is fixed by the plan.
+6. **AdVault makes the video** and shows it in the app for approval. It is uploaded to the org channel **UNLISTED**.
+7. **AdVault does the Google side**: creates or links the shop's INR sub-account (or USD, per T1/T2), answers verification with the shop's legal name and "who pays", attaches billing, launches. The shop sees only "your ad account is being set up" and gets an email when live (existing wording and mail).
+8. **Reports** in the app, in IST, English or Hindi, monthly and live. Cancel through the Play subscription page link inside the app; the ad runs to period end.
+
+**Google Ads verification data collected in the app:** shop legal name (exactly as registered), business type, shop trade name, owner mobile and email, optional GSTIN, shop's city and state for Google's records. Nothing else.
+
+**Open point against "one interface":** Google may require the shop's registration document and a photo ID of an authorised representative for each client sub-account, and may email the shop (Fact check row 13). That is a second interface. Options for the owner: (a) wait for T1/T2 to see whether Google asks at all for a manager-paid account; (b) collect a registration document in the app, store it encrypted, delete after verification, and upload it ourselves (DPDP duties then apply to a sensitive document); (c) send the shop to Google's own page for that single step. **Recommend (a), then (c)**, and avoid (b) unless Google demands it.
+
+### A.5 What changes in the technical design (all-in)
+
+- **Billing**: Play subscription is the only charge (section 5 unchanged). Plans carry a fixed ad budget: new plan rows `in-standard`, optional `in-starter`, `in-growth` in `lib/pricing` with `monthlyFeeMinor` = the Play price and a bundled budget (`bundledAdBudgetMinor` already exists in `monthlyQuoteMinor`). The existing Stripe $55-model plumbing is not reused for India.
+- **Wallet**: the platform-billing model already fronts spend and bounds exposure (`lib/wallet`, `spendSync`, Mercury card limit, card freeze). For India each paid Play month credits a **fixed budget** to a per-shop India ledger line (INR), so `spendSync` can pause on lapse (`on_hold`, `expired`, `revoked`). Decide INR or USD ledger after T1/T2.
+- **Google account creation**: the manager account cannot create accounts until a linked one has spent over US$1,000 (`infra/managed-billing.md`), so for the first shops an operator creates each INR (or USD) account by hand and the shop does nothing. That is a per-shop ops step (about 15 minutes) and a scaling limit; the plan includes tooling for the ntfy alert and checklist (the US flow exists).
+- **Mercury card per shop** in USD with a limit sized to the month's budget plus an FX buffer (`lib/billing/managedCard.ts`); alerts to add the card by hand until monthly invoicing (existing step).
+- **`routes/launch.ts`**: read the account's real currency from Google; `currency_mismatch` stays but compares correctly.
+- **GST/invoice**: our records of Play's net payout per shop for revenue; a customer-facing GST invoice is Play's (Fact check row 3), whether business buyers get one is UNVERIFIED (adviser). We keep an internal ledger and a monthly statement in the app; we do not issue GST invoices ourselves.
+- **Copy**: "every dollar goes to Google" is not used in India at all; India says "Your plan includes about Rs X of Google ad budget. AdVault pays Google for you."
+
+### A.6 Revised effort (P0 now includes the all-in items)
+
+| Change vs section 11 | Days |
+|---|---|
+| New first step: T1/T2 validateOnly tests and verification-task read (owner creates the two test sub-accounts) | +1 |
+| All-in INR billing moved from P1 to P0 (per-shop India ledger, fixed bundled budget, Mercury USD card with FX buffer, `launch.ts` currency read-back, pause on Play lapse, tests) | +8 |
+| GST/revenue records and the in-app statement (no invoicing by us) moved from P1 to P0 | +3 |
+| INR sub-account operator flow and checklist (manual create under the manager account, alert, link, match) | +2 |
+| Customer-billed onboarding and verification work (previous P0-7, 4 days) shrinks because Google steps are ours: shop legal name only, no shop-side payment setup | -1 |
+| **New P0 total** | **about 53 working days** (was 40), about 11 calendar weeks for one developer |
+| **New P1 total** | **about 24 working days** (was 35: all-in billing 8 and GST 3 moved up): web checkout 6, Hindi voice and languages 4, DPDP tooling 4, reach calibration 2, alternative billing 5 only above about 1,000 shops, Meta for India 3 |
+
+Fee-only fallback (documented, not built unless T1/T2 or Google's verification fail): reuse the pilot's `customer` billing; P0 would drop to about 43 days; margin about +Rs 700 per shop; the shop completes Google payment setup in Google's own UI (a second interface, which is why the owner chose all-in).
+
+### A.7 Open questions for this decision (each with a recommendation)
+
+1. Launch plan: Rs 5,299 Standard alone, or add Rs 3,499 Starter? **Recommend Standard alone first**, Starter only after the Reach Planner pull.
+2. Will the owner create the two test sub-accounts (INR and USD, no spend) so T1/T2 can run first? **Recommend yes, this week.**
+3. If Google asks the shop for documents: option (a), (b) or (c) in A.4? **Recommend (a) then (c).**
+4. Accept the cash float (about one month of budget a shop, about Rs 3,290) and a per-shop Mercury card limit with an FX buffer? **Recommend yes**, capped to 50 active shops until the float is proven.
+5. Accept a GST-on-ad-spend worst case (-Rs 481 a shop at Rs 5,299)? **Recommend yes for the first 20 shops**; adviser answer (row 2) before scaling, otherwise move to Rs 5,999.
+6. Engage an Indian adviser now for rows 1-4 in A.2 (needed before taking real money)? **Recommend yes.**
+7. Still open from section 12: Hindi first, trial or intro price (none), trademark search (yes), updating the standing decisions and `CLAUDE.md` "Android payments" section after approval (yes).
+
+---
+
+## 0. Summary and the three things that change the example (partly superseded by section A)
 
 1. **The example margin is wrong, and the example ad budget cannot launch.**
    - Prices on Google Play in India include GST (VERIFIED, see Fact check). A Rs 1,499 plan is about Rs 1,270 before GST. Google keeps its fee and the GST first.
@@ -324,7 +432,7 @@ To do: Hindi UI strings (dashboard, onboarding, paywall, terms summary) behind a
 
 ## 11. Phased plan, effort, files, risks, dependencies
 
-### P0: must have before the first Indian customer (about 40 working days)
+### P0: must have before the first Indian customer (about 40 working days; superseded by A.6: about 53 with all-in billing)
 
 | # | Item | Days | Files that change (main ones) | Depends on |
 |---|---|---|---|---|
@@ -345,7 +453,7 @@ To do: Hindi UI strings (dashboard, onboarding, paywall, terms summary) behind a
 
 External lead time (not engineering days): Indian adviser review 2-4 weeks; Play closed-testing and review a few days; Google advertiser verification per shop 5 business days, rarely 30; native Hindi review 1 week.
 
-### P1: later (about 35 days)
+### P1: later (about 35 days; superseded by A.6: about 24)
 
 | Item | Days |
 |---|---|
