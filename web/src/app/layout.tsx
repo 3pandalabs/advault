@@ -5,6 +5,7 @@ import { Footer } from "@/components/Footer";
 import { AdVisitTracker } from "@/components/AdVisitTracker";
 import { MetaPixel } from "@/components/MetaPixel";
 import { ReferralCapture } from "@/components/ReferralCapture";
+import { AmbassadorCapture } from "@/components/AmbassadorCapture";
 import { AppContextRecorder } from "@/components/AppPayments";
 import { IndiaHreflang, IndiaRegionBanner } from "@/components/IndiaPilot";
 import "./globals.css";
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AdVisitTracker />
         <MetaPixel />
         <ReferralCapture />
+        <AmbassadorCapture />
         <AppContextRecorder />
         {/* India pilot (admin preview): all three render nothing unless the build flag is on AND the API says this visitor is an admin. */}
         <IndiaHreflang />

@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { APP_PAYMENTS_MESSAGE, PLAY_URL, isInAndroidApp } from "@/lib/appPayments";
+import { storedAmbassadorCode, withPlayReferrer } from "@/lib/ambassador";
 
 // TODO(play-billing): Android app = payments on the website only (temporary,
 // CLAUDE.md "Android app: payments on the website only").
@@ -39,6 +40,10 @@ export function WebOnlyPayment({ children, className }: { children: React.ReactN
   return inApp ? <AppPaymentsNotice className={className} /> : <>{children}</>;
 }
 
+function addReferrer(e: React.MouseEvent<HTMLAnchorElement>) {
+  e.currentTarget.href = withPlayReferrer(PLAY_URL, storedAmbassadorCode());
+}
+
 /** "Get it on Google Play" for the website home page. Hidden inside the app itself (no point offering the app to its own user). */
 export function PlayLink({ className = "" }: { className?: string }) {
   const inApp = useInAndroidApp();
@@ -47,6 +52,9 @@ export function PlayLink({ className = "" }: { className?: string }) {
     <p className={`text-sm ${className}`}>
       <a
         href={PLAY_URL}
+        // A helper's code (av_ref cookie) rides along as the Play referrer, added at click time.
+        onClick={addReferrer}
+        onAuxClick={addReferrer}
         rel="noopener"
         className="inline-flex min-h-11 items-center font-semibold text-amber-300 hover:text-amber-200"
       >

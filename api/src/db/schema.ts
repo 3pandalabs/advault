@@ -129,6 +129,16 @@ export const users = pgTable(
     referredByUserId: uuid("referred_by_user_id"),
     referredAt: timestamp("referred_at", { withTimezone: true }),
 
+    // Ambassador referral (0061, lib/ambassador). Code set once at sign-up; the
+    // device / network values are salted hashes only; activated_at = first ad launched.
+    ambassadorCode: text("ambassador_code"),
+    ambassadorTaggedAt: timestamp("ambassador_tagged_at", { withTimezone: true }),
+    ambassadorFlag: boolean("ambassador_flag").notNull().default(false),
+    ambassadorFlagReason: text("ambassador_flag_reason"),
+    deviceHash: text("device_hash"),
+    signupNetHash: text("signup_net_hash"),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1781,6 +1791,19 @@ export const leads = pgTable(
     check("leads_status_check", sql`${t.status} in ('new','requested','contacted','confirmed','declined','done')`),
   ],
 );
+
+// Ambassador referral payments (0061, lib/ambassador): the real payments that make a referred user "paying".
+export const ambassadorPayments = pgTable("ambassador_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  sourceKind: text("source_kind").notNull(),
+  sourceId: text("source_id").notNull(),
+  stripeRefs: text("stripe_refs").array().notNull().default(sql`'{}'::text[]`),
+  paidAt: timestamp("paid_at", { withTimezone: true }).notNull().defaultNow(),
+  refundedAt: timestamp("refunded_at", { withTimezone: true }),
+});
 
 // Referral program (0052, lib/referrals). See the migration for what each holds.
 export const referralPartners = pgTable("referral_partners", {

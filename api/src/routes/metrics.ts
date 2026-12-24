@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import { env } from "../env.js";
 import { secretEquals } from "../lib/crypto.js";
 import { accountUsageCounts } from "../lib/sharedAccount/index.js";
+import { ambassadorMetrics } from "../lib/ambassador/metrics.js";
 import { cpuPercentOfOneCore, requestsLastHour } from "../metrics/collector.js";
 
 // Ops-only endpoint, scraped by the admin page (admin.3pandalabs.com). The
@@ -202,6 +203,10 @@ export async function metricsRoutes(app: FastifyInstance) {
     // account_app_usage view). sitevaultOnly is the SiteVault-only-benefits pool.
     const usage = await accountUsageCounts(db);
 
+    // Ambassador referrals per code (lib/ambassador/metrics.ts): aggregate counts only,
+    // no user-level data. A new top-level key next to the shared envelope.
+    const { referrals, ambassadorProgram } = await ambassadorMetrics(db);
+
     const c = counts.rows[0];
     const d = database.rows[0];
     const mem = process.memoryUsage();
@@ -331,6 +336,8 @@ export async function metricsRoutes(app: FastifyInstance) {
         sizePretty: d.size_pretty,
         connections: d.connections,
       },
+      referrals,
+      ambassadorProgram,
     };
   });
 }

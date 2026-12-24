@@ -181,6 +181,9 @@ export async function deleteAccount(userId: string): Promise<DeleteResult> {
         businessCategory: null,
         phone: null,
         whatsappOptInAt: null,
+        // Ambassador program (0061): the hashed device / network go with the account.
+        deviceHash: null,
+        signupNetHash: null,
         deletedAt: now,
       })
       .where(and(eq(users.id, userId), isNull(users.deletedAt)));

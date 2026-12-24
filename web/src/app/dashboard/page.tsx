@@ -17,6 +17,7 @@ import {
   type WhatsAppState,
 } from "@/lib/api/browser";
 import { BudgetBanner } from "@/components/BudgetBanner";
+import { FirstAdNudge } from "@/components/FirstAdNudge";
 import { CostSimulator } from "@/components/CostSimulator";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -156,6 +157,7 @@ export default function CampaignsPage() {
               : "/dashboard/wallet"
         }
       />
+      {!campaigns.some(isLaunched) ? <FirstAdNudge campaignId={campaigns[0]!.id} /> : null}
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">Campaigns</h1>
         <Link href="/dashboard/campaigns/new">

@@ -14,9 +14,11 @@ import { LegalPage } from "@/components/legal/LegalPage";
 //   - the subprocessor table mirrors the configured providers in api/src/lib
 //   - the Resend row's service emails are api/src/lib/customerEmails (welcome, ad account
 //     ready, ad ready, low ad budget), sent only to the account's own email
-//   - "one cookie, no third-party trackers" is true only while web/src sets no other
-//     cookie: the ONE cookie is the referral cookie 3pl_ref (web/src/lib/referral.ts,
-//     SiteVault sets the same one), only after a ?ref= link
+//   - "two cookies, no third-party trackers" is true only while web/src sets no other
+//     cookie: the referral cookie 3pl_ref (web/src/lib/referral.ts, SiteVault sets the
+//     same one) and the ambassador cookie av_ref (web/src/lib/ambassador.ts, api
+//     migration 0061 / lib/ambassador: users.ambassador_code, device_hash and
+//     signup_net_hash as salted hashes only, ambassador_payments), both only after a ?ref= link
 //   - "Referral program" is api migration 0052 / lib/referrals: users.referred_by_user_id,
 //     referral_partners (code + payout email), referral_clicks (totals only),
 //     referral_commissions; account deletion clears the payout email
@@ -71,8 +73,8 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      effective="27 November 2026"
-      summary="We collect what we need to make your ad and run your campaign, and nothing else. We do not sell your data and we do not track you around the internet. The only cookie we set is a referral cookie, and only if you arrive through a partner's referral link. If we switch on Meta's advertising pixel on our public pages, Meta sets its own cookies too (see below)."
+      effective="23 December 2026"
+      summary="We collect what we need to make your ad and run your campaign, and nothing else. We do not sell your data and we do not track you around the internet. The only cookies we set are two referral cookies, and only if you arrive through a referral link. If we switch on Meta's advertising pixel on our public pages, Meta sets its own cookies too (see below)."
     >
       <h2>Who we are</h2>
       <p>
@@ -237,6 +239,18 @@ export default function PrivacyPage() {
           <Link href="/referral-terms">referral program terms</Link>.
         </li>
         <li>
+          <strong>Referral codes</strong> — if you open a link with <code>?ref=</code> from
+          someone who is helping us spread the word, your browser keeps that code in a
+          cookie named <code>av_ref</code> for 30 days, on this site only. If you create an
+          account in that time we store the code on your account, plus a one-way hash of a
+          random id kept in your browser and a one-way hash of your network (never the id
+          or your IP address), which we use to spot fake sign-ups. We use the code only to
+          credit the helper, who sees totals per code and never your name or email. You
+          get no reward, discount or credit for using a code, and it changes nothing about
+          your account or price. We count visits to the link as anonymous totals. The Google
+          Play link carries the code so the helper can be credited if you install the app.
+        </li>
+        <li>
           <strong>Visit counts, in total only</strong> — we count visits to this site
           ourselves: the day, the section of the site, the kind of place the visit came
           from (for example YouTube, LinkedIn, or a site that links to us), the country and
@@ -248,8 +262,8 @@ export default function PrivacyPage() {
       <h3>What we do not collect</h3>
       <ul>
         <li>
-          <strong>One cookie of our own, and no third-party trackers.</strong> This site sets no cookies
-          except the referral cookie above (only after a referral link), and there is no Google Analytics and no third-party tracker
+          <strong>Two cookies of our own, and no third-party trackers.</strong> This site sets no cookies
+          except the two referral cookies above (only after a referral link), and there is no Google Analytics and no third-party tracker
           on it. The only exception is Meta&rsquo;s advertising pixel on our public pages, when we switch it
           on (see above); it sets Meta&rsquo;s own cookies in your browser. Your login is held in browser storage, not a tracking cookie.
         </li>

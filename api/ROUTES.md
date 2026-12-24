@@ -12,13 +12,13 @@ is meant to be readable without a login.
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/health` | none | `{ ok: true }` |
-| GET | `/metrics` | `METRICS_TOKEN` bearer | Shared org envelope. 503 when the token is unset. |
+| GET | `/metrics` | `METRICS_TOKEN` bearer | Shared org envelope. 503 when the token is unset. Since 0061 two extra top-level keys: `referrals: [{code, signups, activated, qualified, flagged}]` (ambassador program, per code, real customers only, aggregates with no personal data) and `ambassadorProgram: {pointsPerQualified}` (20). |
 
 ## Auth
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/register` | 409 `registration_failed` for a taken address — deliberately indistinguishable from any other rejection. Optional `utm: { source?, medium?, campaign? }` (0057): the browser's FIRST-touch utm tags (kept 30 days by the web app), normalised like `/track/landing` and stored in `users.signup_utm_source/medium/campaign` (odd values = null; no backfill). Optional `adCampaignId` (0045): the campaign whose ad brought them (the web app keeps `utm_campaign` 30 days); a known campaign id is stored in `users.signup_campaign_id`, anything else is ignored. |
+| POST | `/auth/register` | 409 `registration_failed` for a taken address — deliberately indistinguishable from any other rejection. Optional `utm: { source?, medium?, campaign? }` (0057): the browser's FIRST-touch utm tags (kept 30 days by the web app), normalised like `/track/landing` and stored in `users.signup_utm_source/medium/campaign` (odd values = null; no backfill). Optional `ref` (ambassador code, A-Z0-9 4-20, normalised) and `deviceId` (random browser id) (0061, `lib/ambassador`): see "Ambassador program" in CLAUDE.md; bad values are ignored, never a 400. Optional `adCampaignId` (0045): the campaign whose ad brought them (the web app keeps `utm_campaign` 30 days); a known campaign id is stored in `users.signup_campaign_id`, anything else is ignored. |
 | POST | `/track/visit` | Public, no session (2026-11-21, migration 0045, `routes/siteVisits.ts`). `{ campaignId, path? }`, sent once per browser session when a page on advault.3pandalabs.com loads with `utm_campaign=<campaign id>`. Adds 1 to `campaign_site_visits` (campaign, UTC day, pathname only); no IP, user agent or visitor id stored. Always **204** (unknown/malformed id, over the cap, rate-limited: nothing counted, same answer). Limits: 30 per IP per hour (in memory only), 2,000 per campaign per day. |
 | POST | `/track/landing` | Public, no session (2026-12-15, migration 0057, `routes/funnel.ts`). `{ source?, medium?, campaign? }` = the landing URL's utm tags, sent once per browser session. Tags are lower-cased and kept only if plain (<= 64 chars, `[a-z0-9_.:-+ ]`); a landing with neither source nor campaign is ignored. Adds 1 to `utm_site_visits` (UTC day, source, medium, campaign); no IP, user agent or visitor id stored. Always **204**. Limits: 30 per IP per hour (memory only), 5,000 per row per day, 500 distinct rows per day. |
 | POST | `/auth/login` | Password length isn't checked here (only on register), because accounts made on SiteVault may have 8–9 characters. |

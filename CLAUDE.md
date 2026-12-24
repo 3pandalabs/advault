@@ -1511,6 +1511,48 @@ Home-grown instead of Tolt/Rewardful; one program for AdVault + SiteVault
   come from website payments.
 - Tests: `lib/referrals/policy.test.ts`, `routes/referrals.test.ts` (PGlite).
 
+## Ambassador program (2026-12-23, migration 0061, `lib/ambassador`)
+
+Org-wide helper program, same wire shape as evitevault / prepvault / taxvault so
+the admin "Ambassadors" tab (counts.3pandalabs.com Worker) reads every app the
+same way. NOT the partner commission program above (that one is revenue share to
+signed-in partners, cookie `3pl_ref`, 60 days); both are fed by the same `?ref=`
+link and the API decides which program a code belongs to (a code that is a
+`referral_partners.code` is never an ambassador code).
+
+- **Users get NOTHING** (Google Play bans incentivised installs): no reward,
+  discount or credit anywhere. Nothing in this feature may add one.
+- **Web** (`web/src/lib/ambassador.ts`, `AmbassadorCapture`, checked by
+  `node scripts/ambassador-check.mjs`): `?ref=CODE` (A-Z0-9, 4-20, uppercased) ->
+  cookie `av_ref`, 30 days, host-only on advault.3pandalabs.com (the TWA shares
+  Chrome's storage), FIRST CODE WINS. One anonymous `text/plain` beacon to
+  `https://counts.3pandalabs.com/ref/click` `{app:"advault",code}` per session,
+  production host only. The Play link in `AppPayments` gets `&referrer=ref%3DCODE`
+  at click time. Sign-up sends `ref` + a random `deviceId` (localStorage `av-device`).
+- **API**: `POST /auth/register` -> `recordSignup`: checks `GET {REF_COUNTER_URL}/ref/check?app=advault&code=`
+  (1.5 s, FAILS OPEN; only `{active:false}` drops the code), tags `users.ambassador_code`
+  ONCE (every UPDATE is guarded; never changes). Device id and IPv4 /24 / IPv6 /48 are
+  stored only as HMAC hashes (`device_hash`, `signup_net_hash`; cleared on account deletion).
+- **activated_at** = first ad launched (`routes/launch.ts`, campaign `live`), set once.
+- **Qualified** (20 points, `AMBASSADOR_POINTS_PER_QUALIFIED` in `lib/ambassador/policy.ts`)
+  = became PAYING within 30 days of sign-up (first paid plan invoice `routes/subscriptions.ts`
+  or first paid campaign creation fee `routes/billing.ts`; top-ups and test-mode payments
+  don't count; rows in `ambassador_payments`), the payment was not refunded or disputed
+  within 14 days (`charge.refunded` / dispute on `/webhooks/stripe` stamps `refunded_at`),
+  it is also at least 14 days old (so a refund can't land after we count it), and not flagged.
+- **Flags** (never count): `same_device` (an earlier account has the same device hash, referred
+  or not) and `ip_burst` (more than 3 referred sign-ups for one code from one network hash in
+  24 h; the extras are flagged).
+- **GET /metrics**: `referrals[{code,signups,activated,qualified,flagged}]`, aggregates only,
+  real customers only (not admin / test / internal / marked-test / deleted / test email domains).
+- **Nudge**: in-app only (`FirstAdNudge` on the dashboard: a campaign exists but no ad is live;
+  dismissal kept in the browser). NO email nudges (US marketing email needs a postal address).
+- Privacy page has the "Referral codes" paragraph; the two-cookie wording (`3pl_ref`, `av_ref`).
+- Tests: `lib/ambassador/policy.test.ts`, `routes/ambassador.test.ts` (PGlite, through
+  `/auth/register`), `web/scripts/ambassador-check.mjs`.
+- Identifiers for the admin dropdown: app id `advault`, site `https://advault.3pandalabs.com`,
+  Play package `com.threepandalabs.advault`.
+
 ## Meta (Facebook + Instagram) ads (2026-12-15, `lib/metaAds`, migrations 0055 / 0056 / 0058)
 
 Routes and codes: `api/ROUTES.md` "Meta ads"; setup, rollback and the allowlist

@@ -24,6 +24,8 @@ import { sendWelcomeEmail } from "../lib/customerEmails/index.js";
 import { normalizePhone } from "../lib/phone/index.js";
 import { whatsAppStateFor } from "../lib/offers/index.js";
 import { attributeSignup } from "../lib/referrals/index.js";
+import { recordSignup as recordAmbassadorSignup } from "../lib/ambassador/index.js";
+import { clientIp } from "../lib/compliance/index.js";
 
 // Password reset (2026-11-18): email a single-use, 30-minute link, then set a
 // new password. Reuses lib/passwordReset — the same core the SiteVault-proxied
@@ -66,6 +68,10 @@ export async function authRoutes(app: FastifyInstance) {
           // Referral program (0052, lib/referrals): the 3pl_ref cookie's
           // partner code. Unknown codes and self-referrals are ignored.
           referralCode: z.string().max(40).optional(),
+          // Ambassador program (0061, lib/ambassador): the av_ref cookie's helper
+          // code and a random per-browser device id (stored hashed). Anything odd is ignored.
+          ref: z.string().max(40).optional().catch(undefined),
+          deviceId: z.string().max(80).optional().catch(undefined),
           // Optional mobile for WhatsApp (0048): any format with a country
           // code, stored as E.164. The opt-in tick needs a phone.
           phone: z.string().max(40).optional(),
@@ -87,6 +93,8 @@ export async function authRoutes(app: FastifyInstance) {
         gclid?: string;
         utm?: { source?: string; medium?: string; campaign?: string };
         referralCode?: string;
+        ref?: string;
+        deviceId?: string;
         phone?: string;
         whatsappOptIn?: boolean;
       };
@@ -131,6 +139,10 @@ export async function authRoutes(app: FastifyInstance) {
       if (body.referralCode) {
         await attributeSignup(db, user.id, body.referralCode).catch((err) => req.log.warn({ err }, "referral attribution failed"));
       }
+      // Ambassador tag + fraud flags (lib/ambassador): once, here, never again. A failure never blocks the sign-up.
+      await recordAmbassadorSignup(db, user.id, { ref: body.ref, deviceId: body.deviceId, ip: clientIp(req) }).catch((err) =>
+        req.log.warn({ err }, "ambassador tagging failed"),
+      );
       if (signupGclid) void reportSignupConversion(user.id, (m) => req.log.warn(m));
       notifyNewUser(
         {
