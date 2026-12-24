@@ -375,6 +375,9 @@ describe("partner dashboard and admin payouts", () => {
       expect(r.json()).toEqual({ exists: true });
     }
     expect((await app.inject({ method: "GET", url: url("ZZZZ9999"), headers: auth })).json()).toEqual({ exists: false });
+    // An ambassador code already tagged on a user (migration 0061) also counts as taken.
+    await pg.query(`update users set ambassador_code = $1 where email = (select email from users limit 1)`, ["AMBA2026"]);
+    expect((await app.inject({ method: "GET", url: url("amba2026"), headers: auth })).json()).toEqual({ exists: true });
   });
 
   it("lists payable per partner for the month, exports CSV, and marks paid once", async () => {

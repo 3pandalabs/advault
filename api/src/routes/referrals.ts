@@ -94,8 +94,7 @@ export async function referralRoutes(app: FastifyInstance, opts: { db: Db }) {
     },
   );
 
-  // Boolean-only existence check for the admin site (partner codes only; the
-  // ambassador columns from PR #238 are not on main yet).
+  // Boolean-only existence check for the admin site (partner codes and ambassador codes already tagged on a user).
   app.get("/admin/referrals/code-exists", { onRequest: requireAdminOrAnalyticsToken }, async (req, reply) => {
     const raw = (req.query as { code?: unknown }).code;
     const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";

@@ -172,7 +172,7 @@ minimum and W-9 line: ONE config, `lib/referrals/config.ts`.
   {partnerUserId, month, payoutRef?}` (idempotent); `POST /admin/referrals/commissions/:id/reverse
   {reason}` (409 `not_reversible` once paid); `GET /admin/referrals/code-exists?code=` (same guard;
   code A-Z0-9 4-20, any case, else 400 `invalid_code`) → `{exists}` boolean only, true if it is a partner
-  code (ambassador codes not covered until PR #238's migration is on main).
+  code or an ambassador code already tagged on a user (migration 0061).
 - Account deletion clears the partner's payout email; commission rows stay.
 
 ## Assets
