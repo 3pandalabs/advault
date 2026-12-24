@@ -6,6 +6,7 @@ import type { Db } from "../lib/sharedAccount/index.js";
 import { REFERRAL_PROGRAM, REFERRAL_COOKIE_DAYS } from "../lib/referrals/config.js";
 import {
   markPaid,
+  partnerCodeExists,
   partnerSummary,
   payoutsForMonth,
   recordClick,
@@ -25,6 +26,7 @@ import { SITEVAULT_URL } from "../lib/sitevault/index.js";
 //   GET  /referrals/me                      the signed-in partner's code, links and dashboard numbers
 //   PUT  /referrals/me/payout-email         PayPal or Wise email ("" clears it)
 //   GET  /admin/referrals/payouts?month=    payable per partner (admin session or ADMIN_ANALYTICS_TOKEN)
+//   GET  /admin/referrals/code-exists?code= {exists} (admin session or ADMIN_ANALYTICS_TOKEN)
 //   GET  /admin/referrals/payouts.csv?month=
 //   POST /admin/referrals/mark-paid         {partnerUserId, month, payoutRef?}
 //   POST /admin/referrals/commissions/:id/reverse {reason}
@@ -91,6 +93,14 @@ export async function referralRoutes(app: FastifyInstance, opts: { db: Db }) {
       return { payoutEmail: v || null };
     },
   );
+
+  // Boolean-only existence check for the admin site (partner codes and ambassador codes already tagged on a user).
+  app.get("/admin/referrals/code-exists", { onRequest: requireAdminOrAnalyticsToken }, async (req, reply) => {
+    const raw = (req.query as { code?: unknown }).code;
+    const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+    if (!/^[A-Z0-9]{4,20}$/.test(code)) return reply.code(400).send({ error: "invalid_code" });
+    return { exists: await partnerCodeExists(db, code) };
+  });
 
   app.get(
     "/admin/referrals/payouts",
