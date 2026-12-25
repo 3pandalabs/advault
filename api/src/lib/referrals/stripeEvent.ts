@@ -21,6 +21,12 @@ export function stripeEventFacts(raw: unknown): { stripeEventId: string; stripeR
   };
 }
 
+/** True for the invoice of a later subscription period (billing_reason subscription_cycle). */
+export function isRenewalInvoice(raw: unknown): boolean {
+  const ev = (raw && typeof raw === "object" ? raw : {}) as Ev;
+  return (ev.data?.object as { billing_reason?: unknown } | undefined)?.billing_reason === "subscription_cycle";
+}
+
 /** A refund or dispute event, or null for anything else. */
 export function stripeReversalOf(raw: unknown):
   | { kind: "refund"; stripeRefs: string[]; amountRefundedMinor: number }

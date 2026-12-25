@@ -138,6 +138,20 @@ export async function markActivated(db: Db, userId: string): Promise<void> {
   await db.execute(sql`update users set activated_at = now() where id = ${userId} and activated_at is null`);
 }
 
+/** Sets first_video_approved_at once: the owner's first video approval. Never called for a render. */
+export async function markVideoApproved(db: Db, userId: string): Promise<void> {
+  await db.execute(sql`update users set first_video_approved_at = now() where id = ${userId} and first_video_approved_at is null`);
+}
+
+/** Never throws: bookkeeping must not fail an approval. */
+export async function markVideoApprovedSafely(db: Db, userId: string, log?: (m: string) => void): Promise<void> {
+  try {
+    await markVideoApproved(db, userId);
+  } catch (err) {
+    log?.(`ambassador video approval not recorded: ${(err as Error).message}`);
+  }
+}
+
 // --- payments and refunds --------------------------------------------------------------
 
 /**
@@ -147,15 +161,23 @@ export async function markActivated(db: Db, userId: string): Promise<void> {
  */
 export async function recordPayment(
   db: Db,
-  p: { userId: string; sourceKind: "invoice" | "creation_fee"; sourceId: string; stripeRefs?: string[] },
+  p: { userId: string; sourceKind: "invoice" | "creation_fee"; sourceId: string; stripeRefs?: string[]; renewal?: boolean },
 ): Promise<void> {
   const refs = [...new Set(p.stripeRefs ?? [])].map(cleanRef).filter(Boolean);
   await db.execute(
-    sql`insert into ambassador_payments (user_id, source_kind, source_id, stripe_refs)
-        select id, ${p.sourceKind}, ${p.sourceId}, ${`{${refs.join(",")}}`}::text[]
+    sql`insert into ambassador_payments (user_id, source_kind, source_id, stripe_refs, renewal)
+        select id, ${p.sourceKind}, ${p.sourceId}, ${`{${refs.join(",")}}`}::text[], ${p.renewal === true}
         from users where id = ${p.userId} and ambassador_code is not null
         on conflict (source_kind, source_id) do nothing`,
   );
+  // The second paid period (a later-period invoice): stamp once, and only when its payment row exists.
+  if (p.renewal === true && p.sourceKind === "invoice") {
+    await db.execute(
+      sql`update users set second_payment_at = now()
+          where id = ${p.userId} and second_payment_at is null
+            and exists (select 1 from ambassador_payments where source_kind = 'invoice' and source_id = ${p.sourceId} and user_id = ${p.userId})`,
+    );
+  }
 }
 
 /** Never throws: an ambassador bookkeeping failure must not fail a payment webhook. */

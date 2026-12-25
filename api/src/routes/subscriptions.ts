@@ -7,7 +7,7 @@ import { db } from "../db/index.js";
 import { recordCommissionSafely } from "../lib/referrals/index.js";
 import { recordPaymentSafely as recordAmbassadorPayment } from "../lib/ambassador/index.js";
 import { netRevenueMinor } from "../lib/referrals/policy.js";
-import { stripeEventFacts } from "../lib/referrals/stripeEvent.js";
+import { isRenewalInvoice, stripeEventFacts } from "../lib/referrals/stripeEvent.js";
 import { campaigns, subscriptionInvoices, subscriptions, users } from "../db/schema.js";
 import { env } from "../env.js";
 import {
@@ -538,7 +538,7 @@ export async function subscriptionRoutes(app: FastifyInstance) {
           if (!result.alreadyApplied && invoiceChargeMinor(invoice) > 0 && !stripeEventFacts(event.raw).testMode) {
             await recordAmbassadorPayment(
               db,
-              { userId: invoice.userId, sourceKind: "invoice", sourceId: invoice.id, stripeRefs: stripeEventFacts(event.raw).stripeRefs },
+              { userId: invoice.userId, sourceKind: "invoice", sourceId: invoice.id, stripeRefs: stripeEventFacts(event.raw).stripeRefs, renewal: isRenewalInvoice(event.raw) },
               (m) => req.log.info(m),
             );
           }

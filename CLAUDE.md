@@ -1543,12 +1543,23 @@ link and the API decides which program a code belongs to (a code that is a
 - **Flags** (never count): `same_device` (an earlier account has the same device hash, referred
   or not) and `ip_burst` (more than 3 referred sign-ups for one code from one network hash in
   24 h; the extras are flagged).
-- **GET /metrics**: `referrals[{code,signups,activated,qualified,flagged}]`, aggregates only,
+- **GET /metrics**: `referrals[{code,signups,activated,qualified,flagged,actions}]`, aggregates only,
   real customers only (not admin / test / internal / marked-test / deleted / test email domains).
+- **Actions** (migration 0062): `actions{first_ad_launched, first_video_approved, renewed_second_month}`
+  = DISTINCT tagged, non-flagged users per code (all time) who did it at least once. Totals only.
+  `first_ad_launched` = `activated_at` (it already existed, so tagged users who launched before 0062 count);
+  `first_video_approved` = `users.first_video_approved_at`, set once when the owner approves a video
+  (`POST /offers/:cycleId/approve`) or an admin approves their uploaded video (`/admin/video-reviews`);
+  NEVER on generation/render (renders cost us money); `renewed_second_month` = `users.second_payment_at`,
+  set once on the first `invoice.paid` with `billing_reason subscription_cycle` for a tagged user
+  (`routes/subscriptions.ts`, `ambassador_payments.renewal`); it stops counting if that payment is
+  refunded/disputed (counts may go down). No backfill of the two new columns. `ambassadorProgram` =
+  `{pointsPerQualified:20, actions:[ids], actionPoints:{first_ad_launched:5, first_video_approved:3, renewed_second_month:10}}`
+  (suggested points; `AMBASSADOR_ACTION_POINTS` in `policy.ts`). `qualified` is unchanged.
 - **Nudge**: in-app only (`FirstAdNudge` on the dashboard: a campaign exists but no ad is live;
   dismissal kept in the browser). NO email nudges (US marketing email needs a postal address).
 - Privacy page has the "Referral codes" paragraph; the two-cookie wording (`3pl_ref`, `av_ref`).
-- Tests: `lib/ambassador/policy.test.ts`, `routes/ambassador.test.ts` (PGlite, through
+- Tests: `lib/ambassador/policy.test.ts`, `routes/ambassador.test.ts` + `routes/ambassadorActions.test.ts` (PGlite, through
   `/auth/register`), `web/scripts/ambassador-check.mjs`.
 - Identifiers for the admin dropdown: app id `advault`, site `https://advault.3pandalabs.com`,
   Play package `com.threepandalabs.advault`.
