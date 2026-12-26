@@ -54,6 +54,9 @@ const PUBLIC = new Set<string>([
   "GET /reports/ad/:publicId",
   "POST /reports",
   "POST /track/visit",
+  // Landing-page business preview (rate-limited per IP + daily cap; routes/places.ts).
+  "POST /public/places/search",
+  "GET /public/places/:placeId",
   "POST /track/landing",
   // The web contact form.
   "POST /contact",

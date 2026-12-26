@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PlayLink } from "@/components/AppPayments";
+import { BusinessLookup } from "@/components/BusinessLookup";
 
 // Landing page for ad clicks (2026-12-04). The home page is a full tour; a
 // click from a YouTube ad needs one promise and one button. Server-rendered,
@@ -32,9 +33,11 @@ export default function Start() {
         your website.
       </p>
 
+      <BusinessLookup ctaClassName="min-h-12 rounded-xl bg-amber-400 px-6 py-3 text-base font-semibold text-zinc-950 hover:bg-amber-300" />
+
       <Link
         href="/signup"
-        className="mt-7 inline-flex min-h-12 items-center justify-center rounded-xl bg-amber-400 px-6 py-3.5 text-base font-semibold text-zinc-950 shadow-[0_10px_40px_-10px_rgba(251,191,36,.7)] hover:bg-amber-300"
+        className="mt-4 inline-flex min-h-12 items-center justify-center rounded-xl bg-amber-400 px-6 py-3.5 text-base font-semibold text-zinc-950 shadow-[0_10px_40px_-10px_rgba(251,191,36,.7)] hover:bg-amber-300"
       >
         Make my ad
       </Link>
