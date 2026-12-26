@@ -494,3 +494,20 @@ Owner: decisions in section 12, Play Console subscriptions and service-account a
 8. **Spend decisions to approve (none done):** Play Console service-account setup (free), Pub/Sub topic (negligible), native Hindi review, adviser fees, Hindi voice, Meta research.
 9. **Trademark**: search IP India and USPTO now, before any Indian promotion? **Recommend yes**.
 10. **Update standing decisions** in memory and the repo CLAUDE.md ("Android payments: website only") to record the AdVault-India exception once this plan is approved. **Recommend yes**, in the same PR as the first build step.
+
+---
+
+## 13. Google Ads sub-account finding (2026-12-25)
+
+Our manager account (MCC) cannot create client sub-accounts via the API yet. A validate-only `CreateCustomerClient` (INR, Asia/Kolkata) returned `CREATION_DENIED_INELIGIBLE_MCC`. This means the manager must first link an account with more than $1,000 lifetime spend and a clean policy history. It applies to any currency and is not a developer-token issue.
+
+The web-UI route needs a card typed by the owner at the payment step and a CAPTCHA. A stray account was auto-created under the wizard.
+
+**Consequence:** per-shop auto-created sub-accounts in the all-in model are blocked until the MCC qualifies.
+
+**Options**
+- (a) Fee-only model: the shop pays Google directly in its own account, linked to our MCC.
+- (b) Manual operator-created accounts for the first shops.
+- (c) Wait for MCC eligibility.
+
+**Recommendation:** (a) or (b) for the first shops.
