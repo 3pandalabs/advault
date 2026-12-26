@@ -1975,3 +1975,9 @@ export const setIndiaTestCustomerRegion = (id: string, region: "US" | "IN") =>
     method: "POST",
     body: JSON.stringify({ region }),
   });
+
+// Public business preview for the landing page (no account yet). api routes/places.ts.
+export type PublicPlacePreview = Pick<PlaceDetails, "placeId" | "name" | "address" | "city" | "primaryType" | "rating" | "ratingCount">;
+export const publicSearchPlaces = (query: string) =>
+  api<{ results: PlaceCandidate[] }>("/public/places/search", { method: "POST", body: JSON.stringify({ query }) });
+export const publicPlacePreview = (placeId: string) => api<PublicPlacePreview>(`/public/places/${encodeURIComponent(placeId)}`);

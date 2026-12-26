@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, register, setTokens } from "@/lib/api/browser";
 import { Button } from "@/components/ui/button";
 import { FieldHint, Input, Label } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { currentReferralCode } from "@/components/ReferralCapture";
 import { deviceId, storedAmbassadorCode } from "@/lib/ambassador";
 import { OptInCheckbox, PhoneFields } from "@/components/WhatsAppOptIn";
 import { WHATSAPP_UI_ENABLED } from "@/lib/whatsappUi";
+import { readPendingPlace } from "@/lib/pendingPlace";
 import { DEFAULT_COUNTRY_CODE, composePhone, looksLikePhone } from "@/lib/phone";
 
 // Business name and category are collected here rather than later because both
@@ -34,10 +35,20 @@ export default function SignupPage() {
     email: "",
     password: "",
     businessName: "",
-    businessCategory: CATEGORIES[0],
+    businessCategory: CATEGORIES[0] as string,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A business picked on the landing page (lib/pendingPlace): prefill name and
+  // category once, without overwriting anything already typed.
+  useEffect(() => {
+    const p = readPendingPlace();
+    if (!p) return;
+    const cat = CATEGORIES.find((c) => c === p.category);
+    // sessionStorage is not readable during server render, so this has to run after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForm((f) => ({ ...f, businessName: f.businessName || p.name, businessCategory: cat ?? f.businessCategory }));
+  }, []);
   // Explicit Terms acceptance (2026-11-20): recorded in terms_acceptances with
   // the version, IP and user agent (api lib/compliance).
   const [agreed, setAgreed] = useState(false);

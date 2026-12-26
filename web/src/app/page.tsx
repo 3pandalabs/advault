@@ -4,6 +4,7 @@ import { Bricolage_Grotesque } from "next/font/google";
 import { WordmarkName, WordmarkTag, Wordmark } from "@/components/Wordmark";
 import { CostSimulator } from "@/components/CostSimulator";
 import { PlayLink } from "@/components/AppPayments";
+import { BusinessLookup } from "@/components/BusinessLookup";
 import { timesShownEstimate } from "@/lib/budget";
 import "./home.css";
 
@@ -132,6 +133,7 @@ export default function LandingPage() {
             YouTube ads need a website to go live. No website? Don&apos;t worry, we&apos;ve got you covered: we&apos;ll
             build one in minutes while we make your ad.
           </p>
+          <BusinessLookup ctaClassName="rounded-xl bg-amber-400 px-6 py-3 text-base font-semibold text-zinc-950 hover:bg-amber-300" />
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               href="/signup"

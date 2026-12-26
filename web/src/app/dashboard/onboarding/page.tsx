@@ -169,9 +169,10 @@ export default function OnboardingPage() {
 
   return (
     <div className="max-w-3xl">
-      <h1 className="text-2xl font-semibold tracking-tight">Set up your ad account</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Your ad account</h1>
       <p className="mt-2 text-sm text-zinc-400">
-        This happens once. After it, everything — new videos, budgets, reporting — stays in AdVault.
+        We set it up and run it. After this one click, everything — new videos, budgets, reporting —
+        stays in AdVault.
       </p>
 
       {error && (
@@ -194,47 +195,54 @@ export default function OnboardingPage() {
       )}
 
       {phase === "choose" && (
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <div className="mt-6 space-y-4">
+          {/* Default: we set it up and run it, as the home page says. Nothing to do in Google. */}
           <Card>
-            <CardTitle>We handle the ad spend</CardTitle>
+            <CardTitle>We set it up and run it</CardTitle>
             <CardDescription>
-              AdVault pays Google, and bills you for your ad budget alongside your plan — on one
-              invoice that shows the two separately.
+              AdVault creates your ad account and pays Google for your ads. We bill your ad budget
+              alongside your plan, on one invoice that shows the two separately. There is nothing
+              for you to set up in Google.
             </CardDescription>
             <ul className="mt-4 space-y-2 text-sm text-zinc-400">
-              <li>About 6 minutes to set up</li>
-              <li>One step in Google, to connect your business</li>
+              <li>Takes a few seconds, once</li>
               <li>You keep a balance topped up with us</li>
             </ul>
             <Button
-              className="mt-5 w-full"
+              className="mt-5 w-full sm:w-auto"
               disabled={busy}
               onClick={() => provision("platform", options)}
             >
-              Use this
+              Set up my ad account
             </Button>
           </Card>
 
-          <Card>
-            <CardTitle>I&apos;ll pay Google directly</CardTitle>
-            <CardDescription>
-              Your own card sits on your ad account. Google bills you for ad spend, we bill you for
-              the plan, and there is no balance to keep topped up.
-            </CardDescription>
-            <ul className="mt-4 space-y-2 text-sm text-zinc-400">
-              <li>About 10 minutes to set up</li>
-              <li>Three steps in Google, including entering a card</li>
-              <li>Lower monthly cost from us</li>
-            </ul>
-            <Button
-              className="mt-5 w-full"
-              variant="outline"
-              disabled={busy}
-              onClick={() => provision("customer", options)}
-            >
-              Use this
-            </Button>
-          </Card>
+          {/* The existing customer-funded path, unchanged, one disclosure away. */}
+          <details className="rounded-xl border border-white/10 p-4 text-sm">
+            <summary className="cursor-pointer text-zinc-400 hover:text-zinc-200">
+              Advanced: use my own Google Ads account
+            </summary>
+            <div className="mt-4">
+              <p className="font-medium text-zinc-200">I&apos;ll pay Google directly</p>
+              <p className="mt-1 text-zinc-400">
+                Your own card sits on your ad account. Google bills you for ad spend, we bill you for
+                the plan, and there is no balance to keep topped up.
+              </p>
+              <ul className="mt-3 space-y-2 text-zinc-400">
+                <li>About 10 minutes to set up</li>
+                <li>Three steps in Google, including entering a card</li>
+                <li>Lower monthly cost from us</li>
+              </ul>
+              <Button
+                className="mt-4"
+                variant="outline"
+                disabled={busy}
+                onClick={() => provision("customer", options)}
+              >
+                Use my own Google Ads account
+              </Button>
+            </div>
+          </details>
         </div>
       )}
 
@@ -242,8 +250,9 @@ export default function OnboardingPage() {
         <Card className="mt-6">
           <CardTitle>Set up your ad account</CardTitle>
           <CardDescription>
-            AdVault creates your Google Ads account and pays Google for your ads. You only do this
-            once, before your first ad goes live.
+            {options.modes[0] === "customer"
+              ? "AdVault creates your Google Ads account. For this account you accept access and add your own card in Google, and Google bills you for ad spend. You only do this once, before your first ad goes live."
+              : "AdVault creates your Google Ads account and pays Google for your ads. You only do this once, before your first ad goes live."}
           </CardDescription>
           <Button
             className="mt-5"

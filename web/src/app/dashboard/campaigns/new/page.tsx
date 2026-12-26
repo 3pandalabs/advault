@@ -9,6 +9,7 @@ import {
   createCampaign,
   generateCreatives,
   getNewAdQuote,
+  getPlaceDetails,
   orderNewAd,
   getMe,
   listAssets,
@@ -49,6 +50,7 @@ import { categoryKey } from "@/lib/categories/key";
 import { BADGE_DETAIL, badgeOptions, badgeViolation } from "@/lib/categories/badges";
 import { WhatsAppPrompt } from "@/components/WhatsAppOptIn";
 import { FindOnGoogle } from "@/components/FindOnGoogle";
+import { clearPendingPlace, readPendingPlace } from "@/lib/pendingPlace";
 import { categoryFromPlaceType, splitUsAddress } from "@/lib/places";
 import { EXTRAS_DETAIL, extrasFor, extrasProblem, parseZips, type CategoryExtras } from "@/lib/categories/extras";
 
@@ -284,6 +286,16 @@ export default function NewCampaignPage() {
       addressZip: f.addressZip || d.zip || "",
     }));
   }
+  // A business picked on the landing page: look it up now that we are signed
+  // in and fill FindOnGoogle, once. Quietly skipped on any failure.
+  useEffect(() => {
+    const p = readPendingPlace();
+    if (!p) return;
+    clearPendingPlace();
+    getPlaceDetails(p.placeId)
+      .then(fillFromPlace)
+      .catch(() => undefined);
+  }, []);
   // The category dropdown; "Other" reveals the free-text box (form.businessCategory).
   const [categoryChoice, setCategoryChoice] = useState<string>("");
   const [audienceFilters, setAudienceFilters] = useState<AudienceFilters>({});
