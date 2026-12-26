@@ -10,6 +10,7 @@ import { BADGE_DETAIL } from "@/lib/categories/badges";
 import { EXTRAS_DETAIL } from "@/lib/categories/extras";
 import { MAX_PHOTOS, photoTip } from "./constants";
 import { useWizard } from "./wizard-state";
+import { track } from "@/lib/track";
 
 // Step 2: photos (AdVault makes the video) or your own video, plus the optional extras.
 export function StepCreative() {
@@ -479,9 +480,18 @@ export function StepCreative() {
         <Button variant="ghost" onClick={() => setStep(1)}>
           Back
         </Button>
-        <Button onClick={() => setStep(3)} disabled={!canAdvanceFrom2}>
-          Continue
-        </Button>
+        {/* A disabled button gets no click, so the wrapper reports a tap on it (what blocked them: coarse field only). */}
+        <span className="contents" onClick={() => !canAdvanceFrom2 && track("wizard_validation_blocked", { step: 2, props: { field: "photos_or_video" } })}>
+          <Button
+            onClick={() => {
+              track("wizard_step_next", { step: 2 });
+              setStep(3);
+            }}
+            disabled={!canAdvanceFrom2}
+          >
+            Continue
+          </Button>
+        </span>
       </div>
       </>
   );

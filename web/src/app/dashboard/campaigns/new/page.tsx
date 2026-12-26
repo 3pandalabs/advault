@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { track } from "@/lib/track";
 import { TestCustomerPicker } from "./test-customer-picker";
 import { StepBusiness } from "./step-business";
 import { StepCreative } from "./step-creative";
@@ -21,6 +23,9 @@ const STEP_LABELS_VIDEO = ["Business", "Video", "Where & budget", "Review"];
 
 function WizardBody() {
   const { step, useVideo, error, askWho, setAskWho } = useWizard();
+  useEffect(() => {
+    track("wizard_step_view", { step });
+  }, [step]);
 
   if (askWho) {
     return (

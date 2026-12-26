@@ -58,6 +58,7 @@ const PUBLIC = new Set<string>([
   "POST /public/places/search",
   "GET /public/places/:placeId",
   "POST /track/landing",
+  "POST /events",
   // The web contact form.
   "POST /contact",
   // The signed Confirm / Decline link in a booking email (token in the body).

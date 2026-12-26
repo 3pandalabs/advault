@@ -566,6 +566,22 @@ export type AdminFunnel = {
 export const getAdminFunnel = (from: string, to: string) =>
   api<AdminFunnel>(`/admin/funnel?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
 
+// Per-step funnel events (GET /admin/funnel-events, api migration 0063).
+export type AdminFunnelEvents = {
+  from: string;
+  to: string;
+  perDay: { day: string; event: string; events: number; sessions: number }[];
+  dropOff: { key: string; sessions: number; ofFirst: number | null; ofPrev: number | null }[];
+  sessions: {
+    session: string;
+    user: string | null;
+    startedAt: string;
+    events: { event: string; step: string | null; props: Record<string, string | number | boolean>; at: string }[];
+  }[];
+};
+export const getAdminFunnelEvents = (from: string, to: string) =>
+  api<AdminFunnelEvents>(`/admin/funnel-events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+
 export const getCampaignMetrics = (id: string, days = 7) =>
   api<CampaignMetrics>(`/campaigns/${id}/metrics?days=${days}`);
 

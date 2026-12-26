@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { errorCode, track } from "@/lib/track";
 import { useRouter } from "next/navigation";
 import {
   adAccountBillingStatus,
@@ -67,6 +68,7 @@ export default function OnboardingPage() {
       setBusy(true);
       setError(null);
       setPhase("provisioning");
+      track("onboarding_choice", { props: { path: mode === "platform" ? "platform" : "own_google" } });
       try {
         const created = await provisionManagedAccount(mode);
         setAccount(created);
@@ -75,6 +77,7 @@ export default function OnboardingPage() {
         setPhase(needsLinking(created) ? "linking" : "done");
       } catch (err) {
         const code = err instanceof Error ? err.message : "";
+        track("client_error", { props: { where: "onboarding", code: errorCode(err) } });
         setError(
           code.includes("mcc_not_configured")
             ? "Ad account creation is not switched on for this deployment yet."
