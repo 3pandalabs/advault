@@ -28,6 +28,9 @@ import { LegalPage } from "@/components/legal/LegalPage";
 //     per-day, per-path counter, no IP / user agent stored; the IP is only an
 //     in-memory rate-limit key; web/src/lib/adAttribution.ts keeps the campaign
 //     id in localStorage for 30 days (not a cookie)
+//   - "Which steps people reach" is api migration 0063 (lib/funnelEvents, POST /events, GET /admin/funnel-events):
+//     allow-listed event names + short codes, random anon id in localStorage (web/src/lib/track.ts),
+//     user_id when logged in, coarse device/browser only, 90-day purge, dropped on DNT/GPC
 //   - "Where visitors come from" is api migration 0057 (lib/funnel, POST /track/landing,
 //     utm_site_visits counter; users.signup_utm_*) + web/src/lib/utmAttribution.ts (localStorage, 30 days)
 //   - "Meta advertising pixel" is web/src/lib/metaPixel.ts: loads ONLY if the deploy sets
@@ -256,6 +259,17 @@ export default function PrivacyPage() {
           from (for example YouTube, LinkedIn, or a site that links to us), the country and
           the type of device. We don&rsquo;t store your IP address, your browser details or
           anything that identifies you, and we keep no record of any one visitor.
+        </li>
+        <li>
+          <strong>Which steps people reach, with no personal data</strong> — to find out where
+          people get stuck, our own site records short events such as &ldquo;opened the
+          sign-up page&rdquo; or &ldquo;reached step 3 of the ad form&rdquo;, with a random
+          number kept in your browser&rsquo;s local storage (not a cookie). If you are logged
+          in, the event is linked to your account. These events never contain your name,
+          email, phone number, business name or anything you type. We store only whether
+          your device is a phone or a computer and a broad browser family, not your IP address.
+          We delete them after 90 days, and we don&rsquo;t record them if your browser sends
+          Do Not Track or Global Privacy Control.
         </li>
       </ul>
 

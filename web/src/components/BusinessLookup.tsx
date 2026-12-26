@@ -6,6 +6,7 @@ import { ApiError, publicPlacePreview, publicSearchPlaces, type PlaceCandidate, 
 import { categoryForPlace, sampleHeadline, searchQueryFromInput } from "@/lib/businessLookup";
 import { savePendingPlace } from "@/lib/pendingPlace";
 import { useRouter } from "next/navigation";
+import { errorCode, track } from "@/lib/track";
 
 // "Type your business name or paste your Google/website link" (landing + ad
 // click page). Looks the business up on Google through the public, rate-limited
@@ -34,12 +35,16 @@ export function BusinessLookup({ ctaClassName }: { ctaClassName: string }) {
       return;
     }
     setBusy(true);
+    track("lookup_started");
     try {
       const { results } = await publicSearchPlaces(query);
+      track("lookup_result", { props: { found: results.length > 0 } });
       if (results.length === 0) setMessage("No match on Google. Try the name and town, or continue without it.");
       else if (results.length === 1) await show(results[0]!);
       else setCandidates(results);
     } catch (err) {
+      track("lookup_result", { props: { found: false } });
+      track("client_error", { props: { where: "lookup", code: errorCode(err) } });
       setMessage(
         err instanceof ApiError && err.code === "rate_limited"
           ? "Lots of searches right now. You can continue and find your business after you sign up."
@@ -66,6 +71,7 @@ export function BusinessLookup({ ctaClassName }: { ctaClassName: string }) {
   const category = preview ? categoryForPlace(preview.primaryType) : null;
 
   function carry() {
+    track("lookup_continue");
     if (preview) savePendingPlace({ placeId: preview.placeId, name: preview.name, category });
     router.push("/signup");
   }

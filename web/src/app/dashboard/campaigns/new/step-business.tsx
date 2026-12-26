@@ -12,6 +12,7 @@ import { FindOnGoogle } from "@/components/FindOnGoogle";
 import { CATEGORIES } from "@/lib/audience";
 import { offerExample, offerPlaceholder } from "./constants";
 import { useWizard } from "./wizard-state";
+import { track } from "@/lib/track";
 
 // Step 1: who the business is, what the ad says, and (real estate) the listing.
 export function StepBusiness() {
@@ -353,9 +354,18 @@ export function StepBusiness() {
           </div>
 
           <div className="mt-6 flex justify-end">
-            <Button onClick={() => setStep(2)} disabled={!canAdvanceFrom1}>
-              Continue
-            </Button>
+            {/* A disabled button gets no click, so the wrapper reports a tap on it (what blocked them: coarse field only). */}
+            <span className="contents" onClick={() => !canAdvanceFrom1 && track("wizard_validation_blocked", { step: 1, props: { field: "business_details" } })}>
+              <Button
+                onClick={() => {
+                  track("wizard_step_next", { step: 1 });
+                  setStep(2);
+                }}
+                disabled={!canAdvanceFrom1}
+              >
+                Continue
+              </Button>
+            </span>
           </div>
         </Card>
   );

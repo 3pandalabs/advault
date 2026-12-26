@@ -9,6 +9,7 @@ import { MetaPlatformPicker } from "@/components/MetaPlatformPicker";
 import { AudienceFiltersEditor, HOUSING_NOTICE } from "@/components/AudienceFiltersEditor";
 import { AUDIENCE_FILTERS_ENABLED } from "@/lib/audience";
 import { useWizard } from "./wizard-state";
+import { track } from "@/lib/track";
 
 // Step 3: where the ad shows (ZIP/PIN, or a radius around a listing), the budget and who sees it.
 export function StepReach() {
@@ -158,9 +159,18 @@ export function StepReach() {
             <Button variant="ghost" onClick={() => setStep(2)}>
               Back
             </Button>
-            <Button onClick={() => setStep(4)} disabled={!canAdvanceFrom3}>
-              Continue
-            </Button>
+            {/* A disabled button gets no click, so the wrapper reports a tap on it (what blocked them: coarse field only). */}
+            <span className="contents" onClick={() => !canAdvanceFrom3 && track("wizard_validation_blocked", { step: 3, props: { field: "area_or_budget" } })}>
+              <Button
+                onClick={() => {
+                  track("wizard_step_next", { step: 3 });
+                  setStep(4);
+                }}
+                disabled={!canAdvanceFrom3}
+              >
+                Continue
+              </Button>
+            </span>
           </div>
         </Card>
       </>

@@ -1516,6 +1516,24 @@ export const utmSiteVisits = pgTable(
   (t) => [primaryKey({ columns: [t.day, t.utmSource, t.utmMedium, t.utmCampaign] })],
 );
 
+// First-party funnel events (0063, lib/funnelEvents). Coarse device/browser
+// only; no IP, user agent, free text or place ids. Purged after 90 days.
+export const funnelEvents = pgTable(
+  "funnel_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    anonId: text("anon_id").notNull(),
+    userId: uuid("user_id"),
+    event: text("event").notNull(),
+    step: text("step"),
+    props: jsonb("props").$type<Record<string, string | number | boolean>>().notNull().default({}),
+    device: text("device").notNull().default("unknown"),
+    browser: text("browser").notNull().default("other"),
+  },
+  (t) => [index("funnel_events_created_idx").on(t.createdAt), index("funnel_events_anon_idx").on(t.anonId, t.createdAt)],
+);
+
 // Pool of Meta ad accounts the managed flow spreads campaigns over (0056).
 // Empty table = the single env account (META_ADS_AD_ACCOUNT_ID), unchanged.
 export const metaAdAccounts = pgTable("meta_ad_accounts", {

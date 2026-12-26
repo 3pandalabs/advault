@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, register, setTokens } from "@/lib/api/browser";
+import { errorCode, track } from "@/lib/track";
 import { Button } from "@/components/ui/button";
 import { FieldHint, Input, Label } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -75,6 +76,7 @@ export default function SignupPage() {
     }
     setBusy(true);
     setError(null);
+    track("signup_submitted");
     try {
       // termsVersion: the version this checkbox showed (POST /auth/register).
       // adCampaignId: the ad that brought this browser here, last 30 days.
@@ -103,6 +105,7 @@ export default function SignupPage() {
       // 2026-11-22), made a real card and paged ops.
       router.push("/dashboard/campaigns/new");
     } catch (err) {
+      track("signup_error", { props: { code: errorCode(err) } });
       setError(
         err instanceof ApiError && err.code === "registration_failed"
           ? "That account could not be created. If you already have one, log in instead."

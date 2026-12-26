@@ -29,6 +29,8 @@ import { videoReviewRoutes } from "./routes/videoReviews.js";
 import { reportRoutes } from "./routes/reports.js";
 import { contactRoutes } from "./routes/contact.js";
 import { funnelRoutes } from "./routes/funnel.js";
+import { funnelEventRoutes } from "./routes/funnelEvents.js";
+import { startFunnelEventsPurge } from "./lib/funnelEvents/index.js";
 import { adminMetaAdsRoutes } from "./routes/adminMetaAds.js";
 import { siteVisitRoutes } from "./routes/siteVisits.js";
 import { adminUserRoutes } from "./routes/adminUsers.js";
@@ -109,6 +111,8 @@ startSiteOfferSweep();
 startWebsiteSweep();
 startSiteVideoSweep();
 startPlanBillingSweep();
+// First-party funnel events older than 90 days (0063).
+startFunnelEventsPurge();
 app.addHook("onResponse", async (req) => {
   if (req.url !== "/metrics" && req.url !== "/health") recordRequest();
 });
@@ -181,6 +185,7 @@ await app.register(contactRoutes);
 // Public ad-click visit counter (0045): no session, no IP stored.
 await app.register(siteVisitRoutes);
 await app.register(funnelRoutes);
+await app.register(funnelEventRoutes);
 await app.register(adminMetaAdsRoutes);
 // SiteVault checks AdVault logins here (same email + password on both).
 await app.register(sitevaultAuthRoutes, { db });

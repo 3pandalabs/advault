@@ -442,6 +442,13 @@
       "when": 1796370600000,
       "tag": "0062_ambassador_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796457000000,
+      "tag": "0063_funnel_events",
+      "breakpoints": true
     }
   ]
 }

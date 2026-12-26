@@ -2,6 +2,7 @@
 
 import { INDIA_MAX_DAILY_BUDGET_INR, INDIA_MIN_DAILY_BUDGET_INR } from "@/lib/india";
 import { useRouter } from "next/navigation";
+import { errorCode, track } from "@/lib/track";
 import {
   createContext,
   useCallback,
@@ -675,6 +676,7 @@ export function useWizardValue() {
     if (files.length === 0) return;
     setUploading(true);
     setError(null);
+    track("wizard_upload_started");
     try {
       for (const file of files) {
         const asset = await uploadAsset(file, "photo");
@@ -682,6 +684,7 @@ export function useWizardValue() {
         setSelectedAssetIds((sel) => (sel.length < MAX_PHOTOS ? [...sel, asset.id] : sel));
       }
     } catch {
+      track("wizard_upload_failed");
       // Almost always one of two things, and both are invisible from the API
       // side — the browser's preflight failing because the bucket has no CORS
       // policy, or R2 rejecting a checksum baked into the presigned URL. Both
@@ -704,6 +707,7 @@ export function useWizardValue() {
     if (files.length === 0) return;
     setUploading(true);
     setError(null);
+    track("wizard_upload_started");
     try {
       for (const file of files) {
         const asset = await uploadAsset(file, "photo");
@@ -713,6 +717,7 @@ export function useWizardValue() {
         setSelectedAssetIds((sel) => (sel.length < MAX_PHOTOS ? [...sel, asset.id] : sel));
       }
     } catch {
+      track("wizard_upload_failed");
       setError("Upload failed. Check your connection and try again.");
     } finally {
       setUploading(false);
@@ -725,10 +730,12 @@ export function useWizardValue() {
     if (!file) return;
     setPortraitBusy(true);
     setError(null);
+    track("wizard_upload_started");
     try {
       const asset = await uploadAsset(file, "photo");
       setPortrait({ id: asset.id, url: URL.createObjectURL(file) });
     } catch {
+      track("wizard_upload_failed");
       setError("Photo upload failed. Check your connection and try again.");
     } finally {
       setPortraitBusy(false);
@@ -751,7 +758,9 @@ export function useWizardValue() {
   }
 
   async function onFinish() {
+    track("wizard_launch_clicked");
     if (!attestation) {
+      track("wizard_validation_blocked", { step: 4, props: { field: "attestation" } });
       setError("Tick both boxes to confirm your ad is truthful and that you have the rights to your photos and videos.");
       return;
     }
@@ -760,6 +769,7 @@ export function useWizardValue() {
 
     const dailyBudgetCents = parseDollarsToCents(form.dailyBudget);
     if (!dailyBudgetCents) {
+      track("wizard_validation_blocked", { step: 4, props: { field: "daily_budget" } });
       setError("Enter a daily budget as a number, for example 15.");
       setBusy(false);
       return;
@@ -835,6 +845,8 @@ export function useWizardValue() {
           }
         } catch (err) {
           const code = err instanceof ApiError ? err.code : err instanceof Error ? err.message : "error";
+          track("wizard_upload_failed");
+          track("wizard_launch_failed", { props: { code: "video_upload_failed" } });
           // The campaign exists; send them to it, where the upload card retries.
           setError(`The campaign was created, but the video upload failed (${code}). Opening the campaign so you can upload it again…`);
           setTimeout(() => router.push(`/dashboard/campaigns/${campaign.id}`), 2500);
@@ -846,6 +858,7 @@ export function useWizardValue() {
         // Pay first; the campaign page makes the ad once the payment lands.
         const { checkout } = await orderNewAd(campaign.id, { ...adChoices(), attestation: attestation! });
         if (checkout.redirectUrl) {
+          track("wizard_launch_succeeded");
           window.location.assign(checkout.redirectUrl);
           return;
         }
@@ -853,8 +866,10 @@ export function useWizardValue() {
         setWritingSince(startedNow());
         await generateCreatives(campaign.id, { ...adChoices(), attestation: attestation! });
       }
+      track("wizard_launch_succeeded");
       router.push(`/dashboard/campaigns/${campaign.id}${state.platform !== "youtube" ? `?platform=${state.platform}` : ""}`);
     } catch (err) {
+      track("wizard_launch_failed", { props: { code: errorCode(err) } });
       if (err instanceof ApiError && err.code === "invalid_request") {
         const named = (err.fields ?? []).map((f) => FIELD_LABELS[f] ?? f);
         setError(
