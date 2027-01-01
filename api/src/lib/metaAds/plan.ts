@@ -135,6 +135,14 @@ const AGE_RANGES: Record<string, [number, number]> = {
   "65+": [65, 65],
 };
 
+/**
+ * Meta's postal key is `<country>:<code>`. 6 digits is an Indian PIN, 5 a US ZIP:
+ * the same length rule campaigns.ts validates and launch.ts uses for Google.
+ */
+export function metaPostalKey(code: string): string {
+  return `${code.length === 6 ? "IN" : "US"}:${code}`;
+}
+
 /** Meta targeting spec. Housing NEVER carries age, gender or ZIP. */
 export function buildTargeting(i: MetaPlanInput): Record<string, unknown> {
   const housing = isHousingCategory(i.businessCategory);
@@ -144,7 +152,7 @@ export function buildTargeting(i: MetaPlanInput): Record<string, unknown> {
   };
 
   if (!housing && i.targetZipCodes && i.targetZipCodes.length > 0) {
-    targeting.geo_locations = { zips: i.targetZipCodes.map((z) => ({ key: `US:${z}` })) };
+    targeting.geo_locations = { zips: i.targetZipCodes.map((z) => ({ key: metaPostalKey(z) })) };
   } else if (i.targetAddress) {
     const a = i.targetAddress;
     targeting.geo_locations = {

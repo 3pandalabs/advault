@@ -98,6 +98,11 @@ describe("buildMetaPlan", () => {
     expect(t).toMatchObject({ age_min: 25, age_max: 44, genders: [2] });
   });
 
+  it("targets Indian PIN codes as India, not the US", () => {
+    const t = buildMetaPlan({ ...base, targetZipCodes: ["333026", "333031"] }).adSet.targeting as Record<string, unknown>;
+    expect(t.geo_locations).toEqual({ zips: [{ key: "IN:333026" }, { key: "IN:333031" }] });
+  });
+
   it("builds the video creative with Page, link and Learn more", () => {
     const c = buildMetaPlan(base).buildCreative({ videoId: "77", thumbnailUrl: "https://t.example/x.jpg" });
     expect(c.instagram_actor_id).toBe("999");
