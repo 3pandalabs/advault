@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
 import { adAccounts, campaigns } from "../db/schema.js";
+import { mayRestart } from "../lib/spendApproval/index.js";
 import { requiresWalletCheck } from "../lib/billing/policy.js";
 import { syncCardLimit } from "../lib/billing/managedCard.js";
 import { enableCampaign, isMccConfigured, mccAccessToken, pauseCampaign } from "../lib/googleAds/mcc.js";
@@ -110,6 +111,12 @@ export async function campaignRunStateRoutes(app: FastifyInstance) {
         return reply.code(409).send({
           error: "campaign_ended",
           detail: "This ad reached its end date. Make a new campaign to run it again.",
+        });
+      }
+      if (!(await mayRestart(campaign.id))) {
+        return reply.code(409).send({
+          error: "spend_cap_required",
+          detail: "This ad was started without a fixed total, so it can't be switched back on. Make a new campaign and ask for its total to be approved.",
         });
       }
       const target = await reach(campaign);

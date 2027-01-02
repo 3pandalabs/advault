@@ -4,6 +4,7 @@ import { adAccounts, campaigns } from "../../db/schema.js";
 import { enableCampaign, isMccConfigured, mccAccessToken } from "../googleAds/mcc.js";
 import { getBalance, MIN_FUNDED_DAYS } from "../wallet/index.js";
 import { campaignsToResume, resumeRequiredMinor } from "../wallet/runway.js";
+import { mayRestart } from "../spendApproval/index.js";
 import { planAllowsRunningFor } from "../planBilling/index.js";
 
 // A top-up restarts what an empty wallet stopped (2026-11-19).
@@ -81,7 +82,7 @@ function log(msg: string, extra?: unknown): void {
 export async function resumeFundedCampaigns(userId: string): Promise<number> {
   try {
     if (!isMccConfigured()) return 0;
-    const rows = await db
+    const found = await db
       .select({
         id: campaigns.id,
         dailyMinor: campaigns.dailyBudgetCents,
@@ -105,6 +106,9 @@ export async function resumeFundedCampaigns(userId: string): Promise<number> {
       )
       // Deterministic: the longest-waiting ad restarts first.
       .orderBy(campaigns.pausedForFundsAt, campaigns.id);
+    // Our own ads restart only with an approved fixed total (lib/spendApproval).
+    const rows: typeof found = [];
+    for (const r of found) if (await mayRestart(r.id)) rows.push(r);
     if (rows.length === 0) return 0;
 
     // The plan must cover now (lib/planBilling). A plan that stopped and

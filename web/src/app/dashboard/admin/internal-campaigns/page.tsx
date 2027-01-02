@@ -19,6 +19,7 @@ import { Badge, Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDate, formatMoney } from "@/lib/utils";
+import { SpendQueue } from "./spend-queue";
 
 function errText(e: unknown): string {
   return e instanceof ApiError ? e.detail || "Something went wrong." : "Something went wrong.";
@@ -240,6 +241,7 @@ export default function AdminInternalCampaignsPage() {
       <p className="mt-1 mb-6 text-sm text-zinc-400">
         Campaigns run by our own accounts. Open one to see it and to put it on Facebook &amp; Instagram.
       </p>
+      <SpendQueue />
       <ApprovalQueue />
       <AdAccountPool />
       {error && <p className="text-sm text-red-300">{error}</p>}

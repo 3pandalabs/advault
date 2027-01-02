@@ -217,6 +217,12 @@ export type LaunchPlan = {
    * indefinitely".
    */
   endDate?: string | null;
+  /**
+   * The most the whole campaign may ever spend. Sent instead of the daily
+   * amount (CampaignBudget.total_amount_micros, period CUSTOM_PERIOD): Google
+   * stops at it. Needs an end date, and at least $5 per day of the run.
+   */
+  totalBudgetCents?: number | null;
 };
 
 // Temp ids. Negative numbers are Google's convention for "created in this
@@ -254,6 +260,10 @@ export function buildLaunchOperations(plan: LaunchPlan): unknown[] {
     throw new Error(`Refusing a launch with a malformed end date: ${plan.endDate}`);
   }
 
+  if (plan.totalBudgetCents != null && !plan.endDate) {
+    throw new Error("Refusing a total budget without an end date");
+  }
+
   const c = `customers/${plan.customerId}`;
   const budget = `${c}/campaignBudgets/${BUDGET}`;
   const campaign = `${c}/campaigns/${CAMPAIGN}`;
@@ -274,7 +284,9 @@ export function buildLaunchOperations(plan: LaunchPlan): unknown[] {
       create: {
         resourceName: budget,
         name: `${plan.campaignName} budget (${plan.nameSuffix})`,
-        amountMicros: String(centsToMicros(plan.dailyBudgetCents)),
+        ...(plan.totalBudgetCents != null
+          ? { totalAmountMicros: String(centsToMicros(plan.totalBudgetCents)), period: "CUSTOM_PERIOD" }
+          : { amountMicros: String(centsToMicros(plan.dailyBudgetCents)) }),
         deliveryMethod: "STANDARD",
         // Demand Gen refuses shared budgets, and a shared one could let one
         // advertiser's campaign draw down another's.

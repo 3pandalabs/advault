@@ -58,6 +58,8 @@ import { categoryKey } from "../lib/categories/key.js";
 import { billingGate, requiresWalletCheck } from "../lib/billing/policy.js";
 import { syncCardLimit } from "../lib/billing/managedCard.js";
 import { withAdUtm } from "../lib/googleAds/utm.js";
+import { isSpendLocked } from "../lib/spendApproval/index.js";
+import { SPEND_LOCK_DETAIL, spendLock, spendTotalMinor, todayIn } from "../lib/spendApproval/policy.js";
 
 // ---------------------------------------------------------------------------
 // THE ONLY ROUTE IN THIS CODEBASE THAT SPENDS MONEY.
@@ -192,6 +194,17 @@ export async function launchRoutes(app: FastifyInstance) {
       // UTM-tagged (lib/googleAds/utm): tells a click from this ad apart on the
       // landing site. New launches only; live ads keep the URL they launched with.
       const finalUrl = withAdUtm(campaign.landingUrl, campaign.id);
+
+      // THE MONEY LOCK (lib/spendApproval): an ad we pay for ourselves needs an
+      // admin's OK on its exact total. A dry run only needs the total to exist.
+      const locked = await isSpendLocked(campaign);
+      if (locked) {
+        const lock = spendLock(campaign);
+        if (!lock.ok && !(validateOnly && lock.error !== "run_length_required")) {
+          return reply.code(409).send({ error: lock.error, detail: SPEND_LOCK_DETAIL[lock.error] });
+        }
+      }
+      const totalBudgetCents = locked ? spendTotalMinor(campaign) : null;
 
       // The plan (lib/planBilling): "$20 a month + the monthly ad budget while your ad runs,
       // first month included". Skipped on a dry run, like the billing and
@@ -488,7 +501,8 @@ export async function launchRoutes(app: FastifyInstance) {
         // on hand (lib/schedule/spread.ts). The owner's own schedule
         // ('custom') is sent as they set it.
         const launchSchedule =
-          campaign.scheduleMode === "spread" && account.billingMode === "platform"
+          // A fixed total is for these days, not spread over a month.
+          campaign.scheduleMode === "spread" && totalBudgetCents === null && account.billingMode === "platform"
             ? spreadSchedule({
                 monthlyBudgetMinor: (await getBalance(req.userId!))?.balanceMinor ?? 0,
                 dailyMinor: campaign.dailyBudgetCents,
@@ -532,9 +546,14 @@ export async function launchRoutes(app: FastifyInstance) {
           // An open-house listing ad also ends on the open-house day
           // (lib/realty), whichever comes first.
           endDate: earlierEndDate(
-            runEndDate(new Date().toISOString().slice(0, 10), (campaign.runDays ?? null) as RunDays),
+            runEndDate(
+              // A fixed total must not run a day longer than approved.
+              totalBudgetCents === null ? new Date().toISOString().slice(0, 10) : todayIn(details?.timeZone),
+              (campaign.runDays ?? null) as RunDays,
+            ),
             openHouseEndDate(campaign.realty),
           ),
+          totalBudgetCents,
         };
 
         const zipCodes = {
@@ -581,6 +600,7 @@ export async function launchRoutes(app: FastifyInstance) {
             launchError: null,
             launchedAt: new Date(),
             endsOn: plan.endDate ?? null,
+            spendCapMinor: totalBudgetCents,
             // What Google now has (the spread days, or the owner's schedule).
             adSchedule: launchSchedule,
             updatedAt: new Date(),

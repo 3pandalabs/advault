@@ -1,5 +1,6 @@
 // "AdVault for content creators", part 1: a whole country as the area, and an
-// ad from a video already on YouTube. Fastify against PGlite (every
+// ad from a video already on YouTube. Part 2: the money lock (an approved,
+// fixed total that Google holds) and no plan fee for our own accounts. Fastify against PGlite (every
 // drizzle/*.sql applied); Google, YouTube, R2 and ntfy stubbed, nothing paid.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,9 +29,15 @@ const holder = vi.hoisted(() => {
   for (const [k, v] of Object.entries(dummy)) process.env[k] ??= v;
   delete process.env.CREATOR_ADS;
   delete process.env.OWN_VIDEO_UPLOADS;
+  delete process.env.STRIPE_SECRET_KEY;
   return {
     db: null as unknown,
-    launch: vi.fn(async (..._args: unknown[]) => null),
+    launch: vi.fn(async (_ctx: unknown, _plan: unknown, opts?: { validateOnly?: boolean }) =>
+      opts?.validateOnly
+        ? null
+        : { budgetResourceName: "b/1", campaignResourceName: "c/1", adGroupResourceName: "g/1", audienceResourceName: null, adResourceName: "ad/1" },
+    ),
+    enable: vi.fn(async (_a: unknown) => undefined),
     zips: vi.fn(async () => ["geoTargetConstants/9001"]),
     check: vi.fn(),
     setPrivate: vi.fn(async () => ({ ok: true })),
@@ -77,10 +84,12 @@ vi.mock("../lib/googleAds/env.js", async (orig) => ({
 vi.mock("../lib/googleAds/mcc.js", async (orig) => ({
   ...(await orig<typeof import("../lib/googleAds/mcc.js")>()),
   mccAccessToken: async () => "token",
+  isMccConfigured: () => true,
+  enableCampaign: holder.enable,
 }));
 vi.mock("../lib/googleAds/client.js", async (orig) => ({
   ...(await orig<typeof import("../lib/googleAds/client.js")>()),
-  getCustomerDetails: async () => ({ isManager: false }),
+  getCustomerDetails: async () => ({ isManager: false, timeZone: "America/New_York" }),
 }));
 vi.mock("../lib/googleAds/campaigns.js", async (orig) => ({
   ...(await orig<typeof import("../lib/googleAds/campaigns.js")>()),
@@ -117,6 +126,7 @@ const call = (user: string, method: "POST" | "PATCH" | "DELETE" | "GET", url: st
   });
 
 const base = {
+  runDays: 7,
   name: "Creator test",
   businessName: "StoryVault",
   businessCategory: "Story channel",
@@ -149,7 +159,7 @@ beforeAll(async () => {
     await pg.query(`insert into terms_acceptances (user_id, version) values ($1, $2)`, [id, TERMS_VERSION]);
     const [acct] = await (holder.db as ReturnType<typeof drizzle<typeof schema>>)
       .insert(schema.adAccounts)
-      .values({ userId: id, customerId: "1234567890", isManaged: true, billingMode: "platform", currencyCode: "USD" })
+      .values({ userId: id, customerId: "1234567890", isManaged: true, billingMode: "platform", billingLinkStatus: "active", provisionStatus: "active", currencyCode: "USD" })
       .returning();
     account[id] = acct!.id;
     await (holder.db as ReturnType<typeof drizzle<typeof schema>>)
@@ -168,6 +178,8 @@ beforeAll(async () => {
   await app.register((await import("./uploads.js")).uploadRoutes);
   await app.register((await import("./launch.js")).launchRoutes);
   await app.register((await import("./videoReviews.js")).videoReviewRoutes);
+  await app.register((await import("./spendApproval.js")).spendApprovalRoutes);
+  await app.register((await import("./campaignRunState.js")).campaignRunStateRoutes);
   await app.ready();
 }, 60_000);
 
@@ -335,5 +347,148 @@ describe("a video already on YouTube", () => {
     const r = await takeDownCampaign({ campaignId: id, adminId: admin, reason: "test" } as never);
     expect(holder.setPrivate).not.toHaveBeenCalled();
     expect(r).toMatchObject({ videos: [] });
+  });
+});
+
+describe("the money lock", () => {
+  const spend = (user: string, id: string, totalMinor: number) => call(user, "POST", `/campaigns/${id}/spend-approval`, { totalMinor });
+  const state = async (user: string, id: string) => (await call(user, "GET", `/campaigns/${id}/spend-approval`)).json();
+  const decide = (user: string, id: string, body: object) => call(user, "POST", `/admin/spend-approvals/${id}`, body);
+  const launch = (user: string, id: string) => call(user, "POST", `/campaigns/${id}/launch`, { adAccountId: account[user], attestation: ATTEST });
+  const fund = (user: string, minor: number) =>
+    pg.query(
+      `insert into wallets (user_id, currency_code, balance_minor) values ($1, 'USD', $2) on conflict (user_id) do update set balance_minor = excluded.balance_minor`,
+      [user, minor],
+    );
+  /** An internal account's India ad with an approved video: only the money is left. */
+  async function readyAd(extra: object = {}) {
+    const id = await newCampaign(internal, { targetCountries: ["IN"], ...extra });
+    const c = (await link(internal, id)).json();
+    await call(admin, "POST", `/admin/video-reviews/${c.id}`, { decision: "approve" });
+    return id;
+  }
+  const lastPlan = () => holder.launch.mock.calls.at(-1)![1] as Record<string, unknown>;
+
+  it("nothing launches until an admin approves the exact total; then Google holds that total", async () => {
+    await fund(internal, 5000);
+    const id = await readyAd();
+    expect(await state(internal, id)).toMatchObject({ needed: true, totalMinor: 3500, runDays: 7, state: "spend_approval_required", capMinor: null });
+    expect((await launch(internal, id)).json().error).toBe("spend_approval_required");
+
+    expect((await spend(internal, id, 9999)).json().error).toBe("spend_total_changed");
+    expect((await spend(internal, id, 3500)).json()).toEqual({ status: "pending", totalMinor: 3500 });
+    expect((await launch(internal, id)).json().error).toBe("spend_approval_pending");
+    expect(holder.launch).not.toHaveBeenCalled();
+
+    // The owner can't approve it, and neither can the wrong amount.
+    expect((await decide(internal, id, { decision: "approve", totalMinor: 3500 })).statusCode).toBe(403);
+    expect((await decide(admin, id, { decision: "approve", totalMinor: 7000 })).statusCode).toBe(409);
+    const queue = (await call(admin, "GET", "/admin/spend-approvals")).json().approvals;
+    expect(queue.find((q: { id: string }) => q.id === id)).toMatchObject({ totalMinor: 3500, runDays: 7, targetCountries: ["IN"], changed: false });
+    expect((await decide(admin, id, { decision: "approve", totalMinor: 3500 })).json()).toEqual({ status: "approved", totalMinor: 3500 });
+    expect((await decide(admin, id, { decision: "approve", totalMinor: 3500 })).json().error).toBe("not_pending");
+
+    // No plan, no card on file: our own account pays no plan fee.
+    const res = await launch(internal, id);
+    expect(res.statusCode).toBe(200);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    const end = new Date(`${today}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 6);
+    expect(lastPlan()).toMatchObject({ totalBudgetCents: 3500, endDate: end.toISOString().slice(0, 10), adSchedule: [] });
+    expect(res.json().campaign).toMatchObject({ status: "live", spendCapMinor: 3500 });
+    expect((await pg.query(`select id from subscriptions where user_id = $1`, [internal])).rows).toHaveLength(0);
+
+    // A capped ad may be paused and switched on again.
+    await pg.query(`update campaigns set status = 'paused' where id = $1`, [id]);
+    expect((await call(internal, "POST", `/campaigns/${id}/resume`)).statusCode).toBe(200);
+    await pg.query(`update campaigns set status = 'paused' where id = $1`, [id]);
+  });
+
+  it("changing the budget or the days after the OK cancels it", async () => {
+    await fund(internal, 50_000);
+    for (const edit of [{ runDays: 14 }, { dailyBudgetCents: 1000 }, { runDays: null }]) {
+      const id = await readyAd();
+      await spend(internal, id, 3500);
+      await decide(admin, id, { decision: "approve", totalMinor: 3500 });
+      expect((await call(internal, "PATCH", `/campaigns/${id}`, edit)).statusCode).toBe(200);
+      const res = await launch(internal, id);
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error).toBe("runDays" in edit && edit.runDays === null ? "run_length_required" : "spend_total_changed");
+    }
+    expect(holder.launch).not.toHaveBeenCalled();
+  });
+
+  it("an edit while it waits can't be approved, and asking again fixes it", async () => {
+    const id = await readyAd();
+    await spend(internal, id, 3500);
+    await call(internal, "PATCH", `/campaigns/${id}`, { dailyBudgetCents: 2000 });
+    expect((await decide(admin, id, { decision: "approve", totalMinor: 3500 })).statusCode).toBe(409);
+    expect((await spend(internal, id, 14_000)).json().status).toBe("pending");
+    expect((await decide(admin, id, { decision: "approve", totalMinor: 14_000 })).statusCode).toBe(200);
+  });
+
+  it("a refusal shows its reason and blocks the launch; asking again is allowed", async () => {
+    const id = await readyAd();
+    await spend(internal, id, 3500);
+    expect((await decide(admin, id, { decision: "reject" })).statusCode).toBe(400);
+    await decide(admin, id, { decision: "reject", reason: "Not this month" });
+    expect(await state(internal, id)).toMatchObject({ state: "spend_approval_rejected", reason: "Not this month" });
+    expect((await launch(internal, id)).json().error).toBe("spend_approval_rejected");
+    expect((await spend(internal, id, 3500)).json().status).toBe("pending");
+  });
+
+  it("an approval doesn't replace the money: an empty ad budget still stops it", async () => {
+    await fund(internal, 0);
+    const id = await readyAd();
+    await spend(internal, id, 3500);
+    await decide(admin, id, { decision: "approve", totalMinor: 3500 });
+    expect((await launch(internal, id)).json().error).toBe("insufficient_funds");
+  });
+
+  it("covers an internal account's ordinary ZIP ad and an admin's creator ad", async () => {
+    const zip = await newCampaign(internal, { targetZipCodes: ["10001"] });
+    expect((await state(internal, zip)).needed).toBe(true);
+    const country = await newCampaign(admin);
+    expect((await state(admin, country)).needed).toBe(true);
+    // An admin's own ZIP ad is free of it until they ask for a total.
+    const own = await newCampaign(admin, { targetZipCodes: ["333026"] });
+    expect((await state(admin, own)).needed).toBe(false);
+    await spend(admin, own, 3500);
+    expect((await state(admin, own)).needed).toBe(true);
+  });
+
+  it("a shop is untouched: no lock, a daily budget, and the plan still applies", async () => {
+    await fund(shop, 50_000);
+    const id = await newCampaign(shop, { targetZipCodes: ["10001"], runDays: null });
+    expect((await state(shop, id)).needed).toBe(false);
+    expect((await launch(shop, id)).json().error).toBe("plan_required");
+    expect((await state(internal, id)).error).toBe("not_found");
+  });
+
+  it("one of our ads started before the lock never switches back on, by hand or by a top-up", async () => {
+    await fund(internal, 50_000);
+    const id = await newCampaign(internal, { targetZipCodes: ["10001"] });
+    await pg.query(
+      `update campaigns set status = 'paused', paused_for_funds_at = now(), google_campaign_resource_name = 'c/old', ad_account_id = $2 where id = $1`,
+      [id, account[internal]],
+    );
+    const res = await call(internal, "POST", `/campaigns/${id}/resume`);
+    expect(res.json().error).toBe("spend_cap_required");
+    const { resumeFundedCampaigns } = await import("../lib/billing/resume.js");
+    expect(await resumeFundedCampaigns(internal)).toBe(0);
+    expect(holder.enable).not.toHaveBeenCalled();
+  });
+
+  it("a plan an internal account already had is left to run out, never restarted", async () => {
+    const { planBillingAction } = await import("../lib/planBilling/policy.js");
+    const sub = { line: "youtube", status: "active", cancelAtPeriodEnd: false, currentPeriodEnd: new Date(Date.now() + 864e5) } as never;
+    const args = { exempt: false, running: true, now: new Date(), oneTime: true };
+    const kinds = [planBillingAction({ ...args, sub }).kind, planBillingAction({ ...args, sub: null }).kind];
+    expect(kinds).toEqual([expect.stringMatching(/none|stop_at_period_end/), "none"]);
+    const { planGateFor, planAllowsRunningFor, restartPlanOffSession } = await import("../lib/planBilling/index.js");
+    expect(await planGateFor(internal)).toEqual({ ok: true });
+    expect(await planAllowsRunningFor(internal)).toBe(true);
+    expect(await restartPlanOffSession(internal)).toEqual({ ok: false, reason: "exempt" });
+    expect((await planGateFor(shop)).ok).toBe(false);
   });
 });
