@@ -58,7 +58,9 @@ export type MetaPlanIssue =
   | "housing_demographics_not_allowed"
   | "housing_zip_targeting_not_allowed"
   | "listing_address_required"
-  | "zip_codes_required";
+  | "zip_codes_required"
+  | "housing_country_targeting_not_allowed"
+  | "one_kind_of_area_only";
 
 export const META_ISSUE_DETAIL: Record<MetaPlanIssue, string> = {
   landing_url_required: "Meta ads need a website to send people to. Add the campaign's website first.",
@@ -75,6 +77,8 @@ export const META_ISSUE_DETAIL: Record<MetaPlanIssue, string> = {
   housing_zip_targeting_not_allowed: TARGETING_VIOLATION_DETAIL.housing_zip_targeting_not_allowed,
   listing_address_required: TARGETING_VIOLATION_DETAIL.listing_address_required,
   zip_codes_required: TARGETING_VIOLATION_DETAIL.zip_codes_required,
+  housing_country_targeting_not_allowed: TARGETING_VIOLATION_DETAIL.housing_country_targeting_not_allowed,
+  one_kind_of_area_only: TARGETING_VIOLATION_DETAIL.one_kind_of_area_only,
 };
 
 export function metaUtmUrl(url: string, campaignId: string): string {
@@ -104,6 +108,8 @@ export function metaUtmUrl(url: string, campaignId: string): string {
 export function metaPlanIssues(i: MetaPlanInput): MetaPlanIssue[] {
   const out: MetaPlanIssue[] = [];
   const housing = isHousingCategory(i.businessCategory);
+  // Whole countries are YouTube only for now, so they are not passed on: a
+  // country campaign is refused here ("add ZIP codes"), never sent to Meta wide.
   for (const v of targetingViolations({
     businessCategory: i.businessCategory,
     targetZipCodes: i.targetZipCodes,

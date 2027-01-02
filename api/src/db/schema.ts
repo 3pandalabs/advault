@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { BillingMode } from "../lib/billing/policy.js";
 import type { AudienceFilters, TargetAddress } from "../lib/audience/policy.js";
+import type { TargetCountry } from "../lib/audience/countries.js";
 import type { AdSchedule } from "../lib/schedule/policy.js";
 import type { Realty } from "../lib/realty/index.js";
 import type { BeforeAfterPair } from "../lib/beforeAfter/policy.js";
@@ -598,6 +599,10 @@ export const campaigns = pgTable(
     // Geotargeting. text[] rather than a join table: this is a short,
     // hand-entered list that is always read whole, never joined or aggregated.
     targetZipCodes: text("target_zip_codes").array().notNull(),
+    // Whole countries (ISO codes) instead of ZIP/PIN codes, for a YouTube
+    // channel rather than a shop (migration 0064, lib/audience/countries.ts).
+    // NULL = the campaign targets codes or an address.
+    targetCountries: text("target_countries").array().$type<TargetCountry[]>(),
     radiusMiles: integer("radius_miles").notNull().default(10),
     // Real-estate (US housing) campaigns only: the listing address a radius is
     // drawn around, because housing ads may not target ZIP codes (Google
@@ -782,7 +787,7 @@ export const campaigns = pgTable(
     // coalesce() because array_length('{}') is NULL, which a CHECK lets through.
     check(
       "campaigns_zips_check",
-      sql`coalesce(array_length(${t.targetZipCodes}, 1), 0) <= 50 and (coalesce(array_length(${t.targetZipCodes}, 1), 0) >= 1 or ${t.targetAddress} is not null)`,
+      sql`coalesce(array_length(${t.targetZipCodes}, 1), 0) <= 50 and coalesce(array_length(${t.targetCountries}, 1), 0) <= 5 and (coalesce(array_length(${t.targetZipCodes}, 1), 0) >= 1 or ${t.targetAddress} is not null or coalesce(array_length(${t.targetCountries}, 1), 0) >= 1)`,
     ),
   ],
 );
@@ -898,7 +903,9 @@ export const creatives = pgTable(
     // Typed inline rather than imported from lib/youtube: that module reads
     // this schema, so importing its type back here would be a cycle. The CHECK
     // constraint below is the real enforcement either way.
-    youtubeChannelSource: text("youtube_channel_source").$type<"org" | "advertiser">(),
+    // 'external' (0064): the creator's own video, used by link. We did not
+    // upload it and never change it on YouTube.
+    youtubeChannelSource: text("youtube_channel_source").$type<"org" | "advertiser" | "external">(),
 
     // The ad resource name at Google, once this creative is attached to the
     // campaign's ad group. Null means rendered and uploaded but not serving.
@@ -946,7 +953,7 @@ export const creatives = pgTable(
     ),
     check(
       "creatives_youtube_channel_source_check",
-      sql`${t.youtubeChannelSource} is null or ${t.youtubeChannelSource} in ('org','advertiser')`,
+      sql`${t.youtubeChannelSource} is null or ${t.youtubeChannelSource} in ('org','advertiser','external')`,
     ),
   ],
 );

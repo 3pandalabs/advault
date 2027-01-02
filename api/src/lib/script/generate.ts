@@ -21,6 +21,7 @@ export type GenerateScriptInput = {
   callToAction: string;
   offerDetails?: string | null;
   targetZipCodes: string[];
+  targetCountries?: readonly string[] | null;
   radiusMiles: number;
   aspectRatio: "16:9" | "9:16";
   assetCount: number;

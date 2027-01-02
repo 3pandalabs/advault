@@ -178,7 +178,9 @@ export type TargetingViolation =
   | "housing_demographics_not_allowed"
   | "housing_zip_targeting_not_allowed"
   | "listing_address_required"
-  | "zip_codes_required";
+  | "zip_codes_required"
+  | "housing_country_targeting_not_allowed"
+  | "one_kind_of_area_only";
 
 export const TARGETING_VIOLATION_DETAIL: Record<TargetingViolation, string> = {
   housing_demographics_not_allowed:
@@ -187,11 +189,16 @@ export const TARGETING_VIOLATION_DETAIL: Record<TargetingViolation, string> = {
     "Housing ads in the US can't target by ZIP code (Google policy). Real-estate campaigns target a distance around the listing instead.",
   listing_address_required: "Real-estate campaigns need the listing address to target a distance around.",
   zip_codes_required: "Add at least one ZIP or PIN code to target.",
+  housing_country_targeting_not_allowed:
+    "Real-estate campaigns target a distance around the listing, not a whole country.",
+  one_kind_of_area_only: "Choose either ZIP/PIN codes or a whole country, not both.",
 };
 
 export type TargetingInput = {
   businessCategory: string;
   targetZipCodes: string[] | null | undefined;
+  /** Whole countries instead of codes (lib/audience/countries). Absent = none. */
+  targetCountries?: readonly string[] | null;
   targetAddress: TargetAddress | null | undefined;
   audienceFilters: AudienceFilters | null | undefined;
 };
@@ -205,13 +212,17 @@ export type TargetingInput = {
 export function targetingViolations(c: TargetingInput): TargetingViolation[] {
   const out: TargetingViolation[] = [];
   const zips = c.targetZipCodes ?? [];
+  const countries = c.targetCountries ?? [];
   if (isHousingCategory(c.businessCategory)) {
     const f = normalizeAudienceFilters(c.audienceFilters);
     if (f && HOUSING_RESTRICTED_FILTERS.some((k) => f[k] && f[k]!.length > 0)) {
       out.push("housing_demographics_not_allowed");
     }
     if (zips.length > 0) out.push("housing_zip_targeting_not_allowed");
+    if (countries.length > 0) out.push("housing_country_targeting_not_allowed");
     if (!c.targetAddress) out.push("listing_address_required");
+  } else if (countries.length > 0) {
+    if (zips.length > 0) out.push("one_kind_of_area_only");
   } else if (zips.length === 0) {
     out.push("zip_codes_required");
   }

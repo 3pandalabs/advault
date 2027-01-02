@@ -34,6 +34,15 @@ export function ownVideoAllowed(role: string | undefined, internal = false, env:
   return role === "admin" || internal || env.OWN_VIDEO_UPLOADS === "on";
 }
 
+/**
+ * "AdVault for content creators" (2027-01-02): a whole country as the area, and
+ * an ad from a video already on YouTube. Admins and internal accounts first;
+ * CREATOR_ADS=on on advault-api opens both to everyone. Shops see no change.
+ */
+export function creatorAdsAllowed(role: string | undefined, internal = false, env: Record<string, string | undefined> = process.env): boolean {
+  return role === "admin" || internal || env.CREATOR_ADS === "on";
+}
+
 export type ReviewDecision = { decision: "approve" } | { decision: "reject"; reason: string };
 
 export type ReviewTransition =

@@ -105,6 +105,7 @@ export async function contentSnapshot(campaign: Campaign, extra: { assetKeys?: s
       landingUrl: campaign.landingUrl,
       offerDetails: campaign.offerDetails,
       targetZipCodes: campaign.targetZipCodes,
+      targetCountries: campaign.targetCountries,
       currencyCode: campaign.currencyCode,
       dailyBudgetCents: campaign.dailyBudgetCents,
       realty: campaign.realty,

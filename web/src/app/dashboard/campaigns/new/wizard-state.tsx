@@ -24,12 +24,14 @@ import {
   getPlaceDetails,
   orderNewAd,
   getMe,
+  linkYoutubeVideo,
   listAssets,
   uploadAsset,
   uploadCreativeVideo,
   type Asset,
   type PlaceDetails,
 } from "@/lib/api/browser";
+import { COUNTRY_CODES, type TargetCountry } from "@/lib/countries";
 import { parseDollarsToCents } from "@/lib/utils";
 import { MAX_DAILY_BUDGET_CENTS, type RunDays, wizardTopupKey } from "@/lib/budget";
 import { useInAndroidApp } from "@/components/AppPayments";
@@ -57,6 +59,7 @@ import {
   isBudgetOutOfRange,
   parseZipInput,
   realtyFlags,
+  isYoutubeLink,
   targetZipsProblem,
 } from "./validators";
 import { clearDraft, loadDraft, resumeStep, saveDraft } from "./persist";
@@ -124,8 +127,12 @@ export type WizardState = {
   isInternal: boolean;
   // Admin testing: ask "Who are you testing as?" first. null = not asked.
   askWho: { currentName: string | null } | null;
-  // Where the ad video comes from: photos (AdVault makes it) or a finished MP4.
-  source: "photos" | "video";
+  // Where the ad video comes from: photos (AdVault makes it), a finished MP4,
+  // or a video already on the creator's own YouTube channel.
+  source: "photos" | "video" | "youtube";
+  youtubeUrl: string;
+  // "" = near me (ZIP/PIN codes); a country = all of it (content creators).
+  country: TargetCountry | "";
   videoFile: File | null;
   secondVideoFile: File | null;
   // The two required ticks (claims true + media rights, api lib/compliance).
@@ -204,6 +211,8 @@ export const INITIAL_STATE: WizardState = {
   isInternal: false,
   askWho: null,
   source: "photos",
+  youtubeUrl: "",
+  country: "",
   videoFile: null,
   secondVideoFile: null,
   ticks: { accuracy: false, media: false },
@@ -255,6 +264,8 @@ export function draftOf(s: WizardState): Record<string, unknown> {
     voiceLanguage: s.voiceLanguage,
     platform: s.platform,
     source: s.source,
+    youtubeUrl: s.youtubeUrl,
+    country: s.country,
     selectedAssetIds: s.selectedAssetIds,
     peopleIds: s.peopleIds,
     teamIds: s.teamIds,
@@ -282,7 +293,9 @@ export function patchFromDraft(d: Record<string, unknown>): Partial<WizardState>
   if (typeof d.topupCents === "number" && Number.isFinite(d.topupCents)) p.topupCents = d.topupCents;
   if (d.voiceLanguage === "en-IN" || d.voiceLanguage === "hi" || d.voiceLanguage === "te") p.voiceLanguage = d.voiceLanguage;
   if (d.platform === "youtube" || d.platform === "meta" || d.platform === "both") p.platform = d.platform as AdPlatform;
-  if (d.source === "photos" || d.source === "video") p.source = d.source;
+  if (d.source === "photos" || d.source === "video" || d.source === "youtube") p.source = d.source;
+  if (typeof d.youtubeUrl === "string") p.youtubeUrl = d.youtubeUrl;
+  if (d.country === "" || COUNTRY_CODES.includes(d.country as TargetCountry)) p.country = d.country as TargetCountry | "";
   if (isStrings(d.selectedAssetIds)) p.selectedAssetIds = d.selectedAssetIds;
   if (isStrings(d.peopleIds)) p.peopleIds = d.peopleIds;
   if (isStrings(d.teamIds)) p.teamIds = d.teamIds;
@@ -358,6 +371,8 @@ export function useWizardValue() {
       setIsInternal: s("isInternal"),
       setAskWho: s("askWho"),
       setSource: s("source"),
+      setYoutubeUrl: s("youtubeUrl"),
+      setCountry: s("country"),
       setVideoFile: s("videoFile"),
       setSecondVideoFile: s("secondVideoFile"),
       setTicks: s("ticks"),
@@ -436,7 +451,9 @@ export function useWizardValue() {
     isIndia,
   } = state;
   const canOwnVideo = isAdmin || isInternal;
-  const useVideo = source === "video";
+  // Either kind of finished video: AdVault makes nothing for this campaign.
+  const useVideo = source !== "photos";
+  const useYoutube = source === "youtube";
   const attestation = attestationOf(state.ticks);
   // Must match api/src/lib/uploads/policy.ts.
   const videoLimits = isAdmin ? { minSeconds: 5, maxSeconds: 180 } : { minSeconds: 6, maxSeconds: 60 };
@@ -583,6 +600,8 @@ export function useWizardValue() {
   // US housing ads (Google policy): no ZIPs, no age/gender/family filters —
   // a radius around the listing instead. The API enforces the same rule.
   const housing = isHousingCategory(category);
+  // Only accounts that may use it, and never for real estate (radius only).
+  const wholeCountry = canOwnVideo && !housing && state.country !== "" ? state.country : null;
   const addressValid = isAddressValid(form);
   const { isListing, isSold, isHome, ohAny, ohValid, bedsValid, bathsValid, realtyValid } = realtyFlags(form, housing);
   const budgetCents = parseDollarsToCents(form.dailyBudget);
@@ -654,7 +673,7 @@ export function useWizardValue() {
   });
   const canAdvanceFrom2 = canAdvanceFromCreative({
     useVideo,
-    hasVideoFile: state.videoFile !== null,
+    hasVideoFile: useYoutube ? isYoutubeLink(state.youtubeUrl) : state.videoFile !== null,
     rightsAttested: state.rightsAttested,
     selectedPhotoCount: selectedAssetIds.length,
     beforeAfterReady,
@@ -662,6 +681,7 @@ export function useWizardValue() {
   });
   const canAdvanceFrom3 = canAdvanceFromReach({
     housing,
+    wholeCountry: wholeCountry !== null,
     zipCodes,
     invalidZips,
     mixedCountries,
@@ -790,7 +810,8 @@ export function useWizardValue() {
         callToAction: form.callToAction.trim(),
         landingUrl: useOrderAsLink ? (extrasToSave.orderUrl ?? null) : form.landingUrl.trim() || null,
         offerDetails: form.offerDetails.trim() || null,
-        targetZipCodes: housing ? [] : targetZips,
+        targetZipCodes: housing || wholeCountry ? [] : targetZips,
+        ...(wholeCountry ? { targetCountries: [wholeCountry] } : {}),
         badges: badgeDraft.ids.length > 0 ? { ...badgeSel, attested: badgeDraft.attested } : null,
         categoryExtras: Object.keys(extrasToSave).length > 0 ? extrasToSave : null,
         beforeAfter: pairs.length > 0 ? { pairs, attested: baAttested } : null,
@@ -834,7 +855,18 @@ export function useWizardValue() {
       // 202 — the API writes the scripts and queues the renders, then returns.
       // Encoding takes ~30s per creative, so the campaign page polls rather
       // than this request blocking on ffmpeg.
-      if (useVideo && state.videoFile) {
+      if (useYoutube) {
+        try {
+          await linkYoutubeVideo(campaign.id, state.youtubeUrl.trim(), attestation!);
+        } catch (err) {
+          track("wizard_launch_failed", { props: { code: "youtube_link_failed" } });
+          const why = err instanceof ApiError && err.detail ? err.detail : "We couldn't add the YouTube video.";
+          // The campaign exists; its page has the same box to try again.
+          setError(`The campaign was created, but the video was not added. ${why} Opening the campaign…`);
+          setTimeout(() => router.push(`/dashboard/campaigns/${campaign.id}`), 4000);
+          return;
+        }
+      } else if (useVideo && state.videoFile) {
         // The upload replaces generation entirely: generating as well would put
         // AdVault-made videos into the same ad as the uploaded one.
         try {
@@ -897,6 +929,8 @@ export function useWizardValue() {
     // derived
     canOwnVideo,
     useVideo,
+    useYoutube,
+    wholeCountry,
     attestation,
     videoLimits,
     aspectRatios,

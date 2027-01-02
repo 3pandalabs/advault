@@ -45,6 +45,8 @@ export async function videoReviewRoutes(app: FastifyInstance) {
           durationSeconds: creatives.durationSeconds,
           sizeBytes: creatives.sizeBytes,
           videoKey: creatives.videoKey,
+          // A creator's own YouTube video has no file here: the reviewer opens it on YouTube.
+          youtubeVideoId: creatives.youtubeVideoId,
           reviewStatus: creatives.reviewStatus,
           reviewedAt: creatives.reviewedAt,
           reviewReason: creatives.reviewReason,
@@ -116,7 +118,8 @@ export async function videoReviewRoutes(app: FastifyInstance) {
           .where(eq(creatives.id, creativeId))
           .limit(1);
         if (owner) await markVideoApprovedSafely(db, owner.userId, (m) => req.log.info(m));
-        await enqueueYoutubeUpload(creativeId);
+        // A video already on the creator's channel has nothing to upload.
+        if (updated.youtubeChannelSource !== "external") await enqueueYoutubeUpload(creativeId);
         // One video is enough: AdVault makes the other shape from it.
         await queueOtherFormat(creativeId);
       }

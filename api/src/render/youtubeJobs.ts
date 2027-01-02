@@ -75,7 +75,7 @@ export async function claimNextUploadJob(workerId: string): Promise<YouTubeUploa
 
 export async function completeUploadJob(
   job: YouTubeUploadJob,
-  result: { youtubeVideoId: string; source: ChannelSource },
+  result: { youtubeVideoId: string; source: ChannelSource | "external" },
 ): Promise<void> {
   await db
     .update(youtubeUploadJobs)

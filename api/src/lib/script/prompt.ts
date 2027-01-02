@@ -1,3 +1,4 @@
+import { countryLabels } from "../audience/countries.js";
 import { bedsBaths, openHouseLong, openHouseTag, shortPrice, type Realty } from "../realty/index.js";
 
 // The system prompt is deliberately stable — no interpolated business details,
@@ -49,6 +50,7 @@ export function buildAdScriptUserPrompt(input: {
   callToAction: string;
   offerDetails?: string | null;
   targetZipCodes: string[];
+  targetCountries?: readonly string[] | null;
   radiusMiles: number;
   aspectRatio: "16:9" | "9:16";
   assetCount: number;
@@ -72,7 +74,9 @@ export function buildAdScriptUserPrompt(input: {
     `Category: ${input.businessCategory}`,
     // Real-estate campaigns have no ZIPs (they target a radius around the
     // listing), so don't feed the model an empty "ZIP".
-    input.targetZipCodes.length > 0
+    input.targetCountries?.length
+      ? `Audience: people across ${countryLabels(input.targetCountries)} (not one local area)`
+      : input.targetZipCodes.length > 0
       ? `Service area: within ${input.radiusMiles} miles of ZIP ${input.targetZipCodes.join(", ")}`
       : `Service area: within ${input.radiusMiles} miles of ${place ?? "the listing"}`,
     `Call to action: ${input.callToAction}`,

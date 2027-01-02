@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, deleteCampaign, updateCampaign, type Campaign, type Realty } from "@/lib/api/browser";
+import { countryNames } from "@/lib/countries";
 import { HOUSING_NOTICE } from "@/components/AudienceFiltersEditor";
 import { CATEGORIES, isHousingCategory } from "@/lib/audience";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
@@ -73,6 +74,8 @@ export function DetailsCard({
 
   const category = locked ? campaign.businessCategory : f.choice === "Other" ? f.custom.trim() : f.choice;
   const housing = isHousingCategory(category);
+  // A whole-country campaign has no codes or radius to edit.
+  const countries = housing ? [] : (campaign.targetCountries ?? []);
   const crossing = housing !== isHousingCategory(campaign.businessCategory);
   const isHome = f.adType !== "agent";
   const zips = f.zips.split(/[\s,]+/).filter(Boolean);
@@ -103,7 +106,7 @@ export function DetailsCard({
           ? "Enter the full address: street, city, 2-letter state and ZIP."
           : housing && !locked && !factsOk
             ? "Check the bedrooms, bathrooms and open house times."
-            : !housing && !zipsOk
+            : !housing && countries.length === 0 && !zipsOk
               ? "Enter up to 50 ZIP codes (5 digits), separated by commas."
               : null;
 
@@ -135,7 +138,9 @@ export function DetailsCard({
               },
               ...(locked ? {} : { realty }),
             }
-          : { targetZipCodes: zips }),
+          : countries.length > 0
+            ? {}
+            : { targetZipCodes: zips }),
       });
       onSaved(saved);
       setEditing(false);
@@ -324,6 +329,10 @@ export function DetailsCard({
                 </div>
               )}
             </>
+          ) : countries.length > 0 ? (
+            <p className="text-sm text-zinc-300">
+              Area: all of {countryNames(countries)}. To change it, delete this draft and make a new campaign.
+            </p>
           ) : (
             <div>
               <Label htmlFor="d-zips">Target ZIP or PIN codes</Label>
@@ -336,10 +345,12 @@ export function DetailsCard({
               />
             </div>
           )}
-          <div>
-            <Label htmlFor="d-radius">Radius (miles)</Label>
-            <Input id="d-radius" type="number" min={1} max={50} value={f.radius} onChange={set("radius")} />
-          </div>
+          {countries.length === 0 && (
+            <div>
+              <Label htmlFor="d-radius">Radius (miles)</Label>
+              <Input id="d-radius" type="number" min={1} max={50} value={f.radius} onChange={set("radius")} />
+            </div>
+          )}
 
           {problem && <p className="text-xs text-amber-300/90">{problem}</p>}
           <div className="flex flex-wrap gap-2">

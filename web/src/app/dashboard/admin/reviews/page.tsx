@@ -160,7 +160,9 @@ function ReviewCard({ video: v, onDecided }: { video: VideoReview; onDecided: ()
             )}
           </CardDescription>
           <CardDescription>
-            {v.aspectRatio === "9:16" ? "Shorts (9:16)" : "Pre-roll (16:9)"} · {v.durationSeconds ?? "?"}s
+            {v.videoUrl === null && v.youtubeVideoId
+              ? "Already on YouTube"
+              : `${v.aspectRatio === "9:16" ? "Shorts (9:16)" : "Pre-roll (16:9)"} · ${v.durationSeconds ?? "?"}s`}
             {v.sizeBytes ? ` · ${(v.sizeBytes / 1024 / 1024).toFixed(1)} MB` : ""} · uploaded {when(v.createdAt)}
           </CardDescription>
         </div>
@@ -178,6 +180,17 @@ function ReviewCard({ video: v, onDecided }: { video: VideoReview; onDecided: ()
           src={v.videoUrl}
           className={`mt-4 rounded-lg border border-white/10 ${v.aspectRatio === "9:16" ? "max-h-[32rem]" : "w-full"}`}
         />
+      )}
+
+      {v.videoUrl === null && v.youtubeVideoId && (
+        <a
+          href={`https://www.youtube.com/watch?v=${v.youtubeVideoId}`}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-4 inline-block text-sm text-amber-300 hover:underline"
+        >
+          Watch it on YouTube before deciding
+        </a>
       )}
 
       <p className="mt-3 text-xs text-zinc-400">

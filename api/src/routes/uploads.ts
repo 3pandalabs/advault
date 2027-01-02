@@ -18,9 +18,10 @@ import {
   checkUploadedVideo,
   uploadLimitsFor,
 } from "../lib/uploads/policy.js";
-import { initialReviewStatus, ownVideoAllowed } from "../lib/uploads/review.js";
+import { creatorAdsAllowed, initialReviewStatus, ownVideoAllowed } from "../lib/uploads/review.js";
 import { billingIdentity, customerFlowRole } from "../lib/testMode/index.js";
 import { accountLabel } from "../lib/testMode/policy.js";
+import { YOUTUBE_ERROR_DETAIL, checkYoutubeVideo, parseYoutubeLink } from "../lib/youtube/existing.js";
 import { creativeVideoKey, headObject, presignUpload } from "../plugins/r2.js";
 import { enqueueYoutubeUpload } from "../render/youtubeJobs.js";
 
@@ -69,6 +70,10 @@ const confirmSchema = metaSchema.extend({
 type Db = typeof db;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+// One ad never mixes AdVault-hosted files with a video from the creator's channel.
+const ALREADY_HAS_VIDEO = { error: "already_has_video" as const, detail: "This campaign already has a video. Remove it first." };
+const isLinkedVideo = (u: { youtubeChannelSource: string | null }) => u.youtubeChannelSource === "external";
+
 /** The campaign's upload creatives, with what the shape rules and cleanup need. */
 function campaignUploads(q: Db | Tx, campaignId: string) {
   return q
@@ -82,6 +87,7 @@ function campaignUploads(q: Db | Tx, campaignId: string) {
       reviewStatus: creatives.reviewStatus,
       videoKey: creatives.videoKey,
       thumbnailKey: creatives.thumbnailKey,
+      youtubeChannelSource: creatives.youtubeChannelSource,
     })
     .from(creatives)
     // Offer-change slide cuts (lib/offerSwap) are not the owner's uploads.
@@ -92,6 +98,10 @@ export async function uploadRoutes(app: FastifyInstance) {
   app.addHook("onRequest", requireAuth);
   app.addHook("preHandler", async (req, reply) => {
     if (req.method !== "POST") return;
+    if (req.routeOptions.url?.endsWith("/creatives/youtube")) {
+      if (creatorAdsAllowed(await customerFlowRole(req), (await billingIdentity(req.userId!)).internal)) return;
+      return reply.code(403).send({ error: "youtube_link_not_available" });
+    }
     const role = await customerFlowRole(req);
     if (ownVideoAllowed(role)) return;
     if (ownVideoAllowed(role, (await billingIdentity(req.userId!)).internal)) return;
@@ -113,7 +123,9 @@ export async function uploadRoutes(app: FastifyInstance) {
       const check = checkUploadedVideo(req.body as z.infer<typeof metaSchema>, uploadLimitsFor(await customerFlowRole(req)));
       if (!check.ok) return reply.code(400).send({ error: check.error });
       // Refused before the file is uploaded too; confirm re-checks under the lock.
-      const plan = shapeUploadPlan(await campaignUploads(db, campaignId), check.aspectRatio);
+      const existing = await campaignUploads(db, campaignId);
+      if (existing.some(isLinkedVideo)) return reply.code(409).send(ALREADY_HAS_VIDEO);
+      const plan = shapeUploadPlan(existing, check.aspectRatio);
       if (!plan.ok) return reply.code(409).send({ error: plan.error });
 
       const creativeId = crypto.randomUUID();
@@ -154,6 +166,7 @@ export async function uploadRoutes(app: FastifyInstance) {
         const existing = await campaignUploads(tx, campaignId);
         // A retried confirm of a video already saved: same answer as before.
         if (existing.some((u) => u.id === body.creativeId)) return { error: "already_uploaded" as const };
+        if (existing.some(isLinkedVideo)) return { error: ALREADY_HAS_VIDEO.error };
         const plan = shapeUploadPlan(existing, check.aspectRatio);
         if (!plan.ok) return { error: plan.error };
         // AdVault's copy in this shape gives way to the owner's own video. Its
@@ -214,6 +227,88 @@ export async function uploadRoutes(app: FastifyInstance) {
         { campaignId, creativeId: row.id, sizeBytes: object.sizeBytes, reviewStatus },
         "video uploaded",
       );
+      return reply.code(201).send(row);
+    },
+  );
+
+  // "Use a video already on YouTube" (lib/youtube/existing.ts): the ad runs the
+  // creator's own video by id. Nothing is uploaded to the AdVault channel, no
+  // other shape is made, and we never change the video on YouTube. Same ticks
+  // and the same human review as an uploaded file.
+  app.post(
+    "/campaigns/:campaignId/creatives/youtube",
+    {
+      schema: {
+        params: z.object({ campaignId: z.string().uuid() }),
+        body: z.object({
+          url: z.string().min(1).max(500),
+          rightsAttested: z.literal(true),
+          attestation: z.unknown().optional(),
+        }),
+      },
+    },
+    async (req, reply) => {
+      const { campaignId } = req.params as { campaignId: string };
+      const body = req.body as { url: string; attestation?: unknown };
+      const campaign = await loadOwnedCampaign(campaignId, req.userId!, reply);
+      if (!campaign) return;
+      if (campaign.status === "live") return reply.code(409).send({ error: "campaign_is_live" });
+      // Launched then paused: the ad at Google points at the old video.
+      if (campaign.googleCampaignResourceName) return reply.code(409).send({ error: "campaign_already_launched" });
+      if (!(await passComplianceGate(req, reply, campaign, { attestation: body.attestation }))) return;
+
+      const link = parseYoutubeLink(body.url);
+      if (!link) return reply.code(400).send({ error: "not_a_youtube_link", detail: YOUTUBE_ERROR_DETAIL.not_a_youtube_link });
+      const video = await checkYoutubeVideo(link.videoId);
+      if (!video.ok) {
+        return reply
+          .code(video.error === "youtube_check_failed" ? 503 : 400)
+          .send({ error: video.error, detail: YOUTUBE_ERROR_DETAIL[video.error] });
+      }
+
+      const now = new Date();
+      const reviewStatus = initialReviewStatus(await customerFlowRole(req));
+      const row = await db.transaction(async (tx) => {
+        await lockCampaignUploads(tx, campaignId);
+        // One or the other: mixing would run a second video from a different
+        // channel in the same ad.
+        if ((await campaignUploads(tx, campaignId)).length > 0) return null;
+        const [inserted] = await tx
+          .insert(creatives)
+          .values({
+            campaignId,
+            // A label only. YouTube does not say which shape a video is, so a
+            // Shorts link counts as vertical and anything else as wide.
+            aspectRatio: link.isShort ? "9:16" : "16:9",
+            kind: "upload",
+            renderStatus: "ready",
+            renderedAt: now,
+            renderInfo: { engine: "youtube", title: video.title, channelName: video.channelName, channelUrl: video.channelUrl },
+            youtubeVideoId: link.videoId,
+            youtubeUploadStatus: "done",
+            youtubeChannelSource: "external",
+            reviewStatus,
+            ...(reviewStatus === "approved" ? { reviewedBy: req.userId!, reviewedAt: now } : {}),
+            rightsAttestedBy: req.userId!,
+            rightsAttestedAt: now,
+          })
+          .returning();
+        return inserted!;
+      });
+      if (!row) return reply.code(409).send(ALREADY_HAS_VIDEO);
+      await recordAttestation({ req, campaign, action: "upload", creativeId: row.id });
+
+      if (reviewStatus !== "approved") {
+        const who = await billingIdentity(req.userId!);
+        await notifyOps({
+          title: `AdVault: video to review for ${accountLabel(campaign.businessName, who)}`,
+          message: `${campaign.businessName} chose a YouTube video for "${campaign.name}": https://www.youtube.com/watch?v=${link.videoId}. Approve or reject it before they can launch.`,
+          priority: 3,
+          tags: ["movie_camera"],
+          click: `${env.WEB_ORIGIN}/dashboard/admin/reviews`,
+        });
+      }
+      req.log.info({ campaignId, creativeId: row.id, videoId: link.videoId, reviewStatus }, "YouTube video linked");
       return reply.code(201).send(row);
     },
   );
