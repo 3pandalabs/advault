@@ -37,6 +37,7 @@ import { AdBudgetCard } from "./ad-budget-card";
 import { BudgetBanner } from "@/components/BudgetBanner";
 import { SquareLogo } from "./square-logo";
 import { VideoUpload } from "./video-upload";
+import { SpendApprovalCard } from "./spend-approval-card";
 import { YoutubeLink } from "./youtube-link";
 import { areaLabel, countryNames } from "@/lib/countries";
 import { AttestationChecks, useAttestation } from "@/components/AttestationChecks";
@@ -99,6 +100,12 @@ const LAUNCH_ERRORS: Record<string, string> = {
   terms_not_accepted: "Please accept the updated Terms of Service first (reload the page).",
   needs_review: "Some wording in this ad is checked by AdVault before it can run. We usually review within a day.",
   ad_taken_down: "AdVault removed this ad. Email 3pandas@3pandalabs.com if you think this is a mistake.",
+  run_length_required: "Choose how long this ad runs, under Total spend.",
+  spend_approval_required: "An admin has to approve this ad's total first. Ask under Total spend.",
+  spend_approval_pending: "This ad's total is waiting for an admin.",
+  spend_approval_rejected: "This ad's total was not approved. See Total spend.",
+  spend_total_changed: "The total changed after it was approved. Ask again under Total spend.",
+  youtube_video_unavailable: "The YouTube video is private or was deleted. Make it public or unlisted, or use another one.",
   plan_required: "Start your AdVault plan to run your ad.",
   plan_pending: "We're confirming your plan. Try again in a few seconds.",
   not_running: "This ad isn't running, so there's nothing to pause.",
@@ -1151,6 +1158,16 @@ export default function CampaignDetailPage({
                 : "Come back here after paying and press the button again."}
           </p>
         </Card>
+      )}
+
+      {/* Keyed by the videos: linking one from YouTube puts the ad under the lock. */}
+      {!readOnly && (isAdmin || isInternal) && (
+        <SpendApprovalCard
+          key={campaign.creatives.map((c) => c.id).join()}
+          campaign={campaign}
+          isAdmin={isAdmin}
+          onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, ...c } : prev))}
+        />
       )}
 
       {!readOnly && (

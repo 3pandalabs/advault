@@ -18,7 +18,8 @@ export type BillingIdentity = {
   /** An admin's test customer (0030): launch is always a dry run. */
   testCustomer: boolean;
   /**
-   * 3PandaLabs' own account (0032). Changes NO pricing or gate: only names
+   * 3PandaLabs' own account (0032). No plan fee (lib/planBilling) and a money
+   * lock (lib/spendApproval); otherwise normal prices. Also names
    * ("INTERNAL · "), Stripe metadata (`internal=1`) and revenue reporting.
    */
   internal: boolean;

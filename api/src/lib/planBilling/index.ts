@@ -146,12 +146,15 @@ type SubRow = typeof subscriptions.$inferSelect;
 const asPlanSub = (s: SubRow | null): PlanSub =>
   s ? { line: s.line, status: s.status, cancelAtPeriodEnd: s.cancelAtPeriodEnd, currentPeriodEnd: s.currentPeriodEnd } : null;
 
+/** 3PandaLabs' own accounts pay no plan fee (2027-01-02): it would be our money paying us, less Stripe's cut. */
+const ownAccount = (who: { internal: boolean; testMode: boolean }) => who.internal && !who.testMode;
+
 /** The launch / resume gate, without side effects. */
 export async function planGateFor(userId: string, now = new Date()): Promise<PlanGate> {
   const who = await billingIdentity(userId);
   const sub = await liveSubscriptionFor(userId);
   return planGate({
-    exempt: who.exempt,
+    exempt: who.exempt || ownAccount(who),
     oneTime: (await planChoiceFor(userId)) === "once",
     sub: asPlanSub(sub),
     firstMonthUsed: await firstMonthUsed(userId),
@@ -164,7 +167,7 @@ export async function planGateFor(userId: string, now = new Date()): Promise<Pla
 export async function planAllowsRunningFor(userId: string, now = new Date()): Promise<boolean> {
   const who = await billingIdentity(userId);
   return planAllowsRunning({
-    exempt: who.exempt,
+    exempt: who.exempt || ownAccount(who),
     oneTime: (await planChoiceFor(userId)) === "once",
     sub: asPlanSub(await liveSubscriptionFor(userId)),
     now,
@@ -357,7 +360,7 @@ export type RestartResult =
  */
 export async function restartPlanOffSession(userId: string, now = new Date()): Promise<RestartResult> {
   const who = await billingIdentity(userId);
-  if (who.exempt) return { ok: false, reason: "exempt" };
+  if (who.exempt || ownAccount(who)) return { ok: false, reason: "exempt" };
   if (!(await firstMonthUsed(userId))) return { ok: false, reason: "checkout_required" };
   if (await liveSubscriptionFor(userId)) return { ok: false, reason: "already_live" };
 
@@ -484,7 +487,8 @@ async function syncOnce(userId: string, now: Date): Promise<PlanSyncResult> {
     running,
     sub: asPlanSub(sub),
     now,
-    oneTime: (await planChoiceFor(userId)) === "once",
+    // Our own accounts never start a plan, and one they already have runs out.
+    oneTime: ownAccount(who) || (await planChoiceFor(userId)) === "once",
   });
 
   switch (action.kind) {

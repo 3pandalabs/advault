@@ -1434,6 +1434,50 @@ export async function uploadCreativeVideo(
   });
 }
 
+// The money lock for our own ads (api lib/spendApproval): one exact total,
+// approved by an admin, that Google then holds for the whole campaign.
+export type SpendApproval = {
+  needed: boolean;
+  /** Daily budget x days; null until the days are chosen. */
+  totalMinor: number | null;
+  runDays: number | null;
+  currencyCode: string;
+  state:
+    | "approved"
+    | "run_length_required"
+    | "spend_approval_required"
+    | "spend_approval_pending"
+    | "spend_approval_rejected"
+    | "spend_total_changed";
+  detail: string | null;
+  reason: string | null;
+  /** What Google was given at launch. */
+  capMinor: number | null;
+};
+export type SpendApprovalItem = {
+  id: string;
+  name: string;
+  businessName: string;
+  owner: string;
+  dailyBudgetCents: number;
+  runDays: number;
+  totalMinor: number;
+  currencyCode: string;
+  targetCountries: TargetCountry[] | null;
+  zipCount: number;
+  landingUrl: string | null;
+  requestedAt: string | null;
+  changed: boolean;
+};
+export const getSpendApproval = (campaignId: string) => api<SpendApproval>(`/campaigns/${campaignId}/spend-approval`);
+export const requestSpendApproval = (campaignId: string, totalMinor: number) =>
+  api<{ status: string }>(`/campaigns/${campaignId}/spend-approval`, { method: "POST", body: JSON.stringify({ totalMinor }) });
+export const listSpendApprovals = () => api<{ approvals: SpendApprovalItem[] }>("/admin/spend-approvals");
+export const decideSpendApproval = (
+  campaignId: string,
+  body: { decision: "approve"; totalMinor: number } | { decision: "reject"; reason: string },
+) => api<{ status: string }>(`/admin/spend-approvals/${campaignId}`, { method: "POST", body: JSON.stringify(body) });
+
 /** "Use a video already on YouTube": the ad runs that video; nothing is uploaded. */
 export const linkYoutubeVideo = (campaignId: string, url: string, attestation: Attestation) =>
   api<Creative>(`/campaigns/${campaignId}/creatives/youtube`, {

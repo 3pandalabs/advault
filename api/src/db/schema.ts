@@ -674,6 +674,16 @@ export const campaigns = pgTable(
     // (NULL = the env account), the internal-account approval step
     // (NULL | pending_approval | approved | rejected) and Meta's own verdict on the ad.
     metaAdAccountId: text("meta_ad_account_id"),
+    // Money lock for our own ads (migration 0065, lib/spendApproval): the exact
+    // total an admin approved, and the total Google was given at launch.
+    spendApprovalStatus: text("spend_approval_status"),
+    spendApprovalTotalMinor: integer("spend_approval_total_minor"),
+    spendApprovalRunDays: integer("spend_approval_run_days"),
+    spendApprovalReason: text("spend_approval_reason"),
+    spendApprovalRequestedAt: timestamp("spend_approval_requested_at", { withTimezone: true }),
+    spendApprovalReviewedBy: uuid("spend_approval_reviewed_by"),
+    spendApprovalReviewedAt: timestamp("spend_approval_reviewed_at", { withTimezone: true }),
+    spendCapMinor: integer("spend_cap_minor"),
     metaApprovalStatus: text("meta_approval_status"),
     metaApprovalReason: text("meta_approval_reason"),
     metaApprovalRequestedAt: timestamp("meta_approval_requested_at", { withTimezone: true }),

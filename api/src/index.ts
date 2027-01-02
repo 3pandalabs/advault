@@ -34,6 +34,7 @@ import { startFunnelEventsPurge } from "./lib/funnelEvents/index.js";
 import { adminMetaAdsRoutes } from "./routes/adminMetaAds.js";
 import { siteVisitRoutes } from "./routes/siteVisits.js";
 import { adminUserRoutes } from "./routes/adminUsers.js";
+import { spendApprovalRoutes } from "./routes/spendApproval.js";
 import { adminInternalCampaignRoutes } from "./routes/adminInternalCampaigns.js";
 import { newAdRoutes } from "./routes/newAds.js";
 import { startSiteOfferSweep } from "./lib/siteOffer/index.js";
@@ -178,6 +179,7 @@ await app.register(adminCashflowRoutes);
 await app.register(videoReviewRoutes);
 await app.register(adminUserRoutes);
 await app.register(adminInternalCampaignRoutes);
+await app.register(spendApprovalRoutes);
 // "Report this ad" (public) + admin reports, takedown and wording review.
 await app.register(reportRoutes);
 // Public contact form: emails CONTACT_EMAIL, stores nothing.
