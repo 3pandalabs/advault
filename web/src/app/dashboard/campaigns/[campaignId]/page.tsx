@@ -37,6 +37,8 @@ import { AdBudgetCard } from "./ad-budget-card";
 import { BudgetBanner } from "@/components/BudgetBanner";
 import { SquareLogo } from "./square-logo";
 import { VideoUpload } from "./video-upload";
+import { YoutubeLink } from "./youtube-link";
+import { areaLabel, countryNames } from "@/lib/countries";
 import { AttestationChecks, useAttestation } from "@/components/AttestationChecks";
 import { ResultsCard } from "./results-card";
 import { MetaAdsCard } from "./meta-card";
@@ -409,6 +411,8 @@ export default function CampaignDetailPage({
       setLaunchNote(
         result.radiusMilesAroundAddress !== null
           ? `${lead} Targeted ${result.radiusMilesAroundAddress} miles around your listing.`
+          : result.countriesTargeted?.length
+          ? `${lead} Targeted all of ${countryNames(result.countriesTargeted)}.`
           : `${lead} Targeted ${result.zipCodesTargeted} of ${result.zipCodesRequested} ZIP codes.`,
       );
       await refresh();
@@ -562,9 +566,7 @@ export default function CampaignDetailPage({
           <h1 className="text-2xl font-semibold tracking-tight">{campaign.name}</h1>
           <p className="mt-1 text-sm text-zinc-400">
             {campaign.runDays ? <>{runLengthLabel(campaign.runDays, campaign.endsOn)} &middot;{" "}</> : null}
-            {campaign.targetAddress
-              ? `${campaign.radiusMiles} miles around ${campaign.targetAddress.street}, ${campaign.targetAddress.city}`
-              : `${campaign.targetZipCodes.join(", ")} within ${campaign.radiusMiles} miles`}
+            {areaLabel(campaign)}
           </p>
         </div>
         <Badge tone={campaign.status === "live" ? "success" : campaign.status === "failed" ? "danger" : "pending"}>
@@ -778,17 +780,21 @@ export default function CampaignDetailPage({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <CardTitle>
-                  {creative.aspectRatio === "9:16" ? "Shorts (9:16)" : "Pre-roll (16:9)"}
+                  {creative.youtubeChannelSource === "external"
+                    ? "Your YouTube video"
+                    : creative.aspectRatio === "9:16" ? "Shorts (9:16)" : "Pre-roll (16:9)"}
                 </CardTitle>
                 <CardDescription>
                   {creative.kind === "upload"
-                    ? creative.renderInfo?.engine === "reformat"
+                    ? creative.youtubeChannelSource === "external"
+                      ? `On YouTube: ${creative.renderInfo?.title || "your video"}${creative.renderInfo?.channelName ? ` (${creative.renderInfo.channelName})` : ""}`
+                      : creative.renderInfo?.engine === "reformat"
                       ? "Made from your video, so your ad also fits this shape"
                       : "Uploaded video"
                     : (creative.script?.hook ?? "Writing the script…")}
                   {creative.kind !== "upload" &&
                     ` · Version ${creative.version ?? 1}${(creative.version ?? 1) > 1 ? ` (redo ${(creative.version ?? 1) - 1})` : " (first)"}`}
-                  {creative.renderStatus === "ready" &&
+                  {creative.renderStatus === "ready" && creative.youtubeChannelSource !== "external" &&
                     ` · ${formatDuration(creative.durationSeconds)}`}
                 </CardDescription>
               </div>
@@ -852,6 +858,17 @@ export default function CampaignDetailPage({
                   creative.aspectRatio === "9:16" ? "max-h-96" : "w-full"
                 }`}
               />
+            )}
+
+            {creative.youtubeChannelSource === "external" && creative.youtubeVideoId && (
+              <a
+                href={`https://www.youtube.com/watch?v=${creative.youtubeVideoId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-block text-sm text-amber-300 hover:underline"
+              >
+                Watch it on YouTube
+              </a>
             )}
 
             {creative.kind === "upload" && <UploadReviewNote creative={creative} all={campaign.creatives} />}
@@ -947,13 +964,15 @@ export default function CampaignDetailPage({
           exists, or once AdVault made a video. Remove one to replace it. */}
       {(() => {
         if (readOnly || !(isAdmin || isInternal) || campaign.googleCampaignResourceName || newAd?.order) return null;
-        if (campaign.creatives.some((c) => c.kind !== "upload")) return null;
+        if (campaign.creatives.some((c) => c.kind !== "upload" || c.youtubeChannelSource === "external")) return null;
         const own = new Set(
           campaign.creatives.filter((c) => c.renderInfo?.engine !== "reformat").map((c) => c.aspectRatio),
         );
         const missing = (["9:16", "16:9"] as const).filter((a) => !own.has(a));
         if (missing.length === 0) return null;
         return (
+          <>
+          {campaign.creatives.length === 0 && <YoutubeLink campaignId={campaignId} onLinked={refresh} />}
           <div className="mb-4 grid gap-4 md:grid-cols-2">
             {missing.map((aspect) => (
               <VideoUpload
@@ -966,6 +985,7 @@ export default function CampaignDetailPage({
               />
             ))}
           </div>
+          </>
         );
       })()}
 

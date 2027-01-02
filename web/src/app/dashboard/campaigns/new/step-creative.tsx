@@ -2,13 +2,14 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
-import { FieldHint } from "@/components/ui/input";
+import { FieldHint, Input, Label } from "@/components/ui/input";
 import { BeforeAfterEditor, hasHalfPair } from "@/components/BeforeAfterEditor";
 import { BadgePicker } from "@/components/BadgePicker";
 import { CategoryExtrasFields, NeighborPriceField } from "@/components/CategoryExtrasFields";
 import { BADGE_DETAIL } from "@/lib/categories/badges";
 import { EXTRAS_DETAIL } from "@/lib/categories/extras";
 import { MAX_PHOTOS, photoTip } from "./constants";
+import { isYoutubeLink } from "./validators";
 import { useWizard } from "./wizard-state";
 import { track } from "@/lib/track";
 
@@ -74,7 +75,10 @@ export function StepCreative() {
     useOrderAsLink,
     useVideo,
     videoFile,
+    useYoutube,
     videoLimits,
+    youtubeUrl,
+    setYoutubeUrl,
     zipsIntoTargeting,
   } = useWizard();
 
@@ -95,6 +99,7 @@ export function StepCreative() {
             [
               ["photos", "Use photos — AdVault makes the video"],
               ["video", "Use my own video"],
+              ["youtube", "Use a video already on YouTube"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -102,7 +107,12 @@ export function StepCreative() {
               type="button"
               role="radio"
               aria-checked={source === value}
-              onClick={() => setSource(value)}
+              onClick={() => {
+                if (value === source) return;
+                // The rights tick is about one video: ask again for the other.
+                setRightsAttested(false);
+                setSource(value);
+              }}
               className={`rounded-lg border px-4 py-2 text-sm ${
                 source === value
                   ? "border-amber-400 bg-amber-400/10 text-amber-200"
@@ -115,7 +125,44 @@ export function StepCreative() {
         </div>
       )}
 
-      {useVideo && (
+      {useYoutube && (
+        <Card>
+          <CardTitle>Your video on YouTube</CardTitle>
+          <CardDescription>
+            Your ad runs this same video from your own channel, so new subscribers join your channel. We upload
+            and change nothing. It must be public or unlisted.
+            {isAdmin ? "" : " AdVault checks every video before it can run, usually within a day."}
+          </CardDescription>
+          <div className="mt-4">
+            <Label htmlFor="youtubeUrl">YouTube link</Label>
+            <Input
+              id="youtubeUrl"
+              value={youtubeUrl}
+              onChange={(e) => setYoutubeUrl(e.target.value)}
+              placeholder="https://youtu.be/…"
+            />
+            <FieldHint>
+              {youtubeUrl.trim() === "" || isYoutubeLink(youtubeUrl)
+                ? "A video or a Short. Not a channel or a playlist."
+                : "That doesn't look like a link to one YouTube video."}
+            </FieldHint>
+          </div>
+          <label className="mt-4 flex items-start gap-2 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={rightsAttested}
+              onChange={(e) => setRightsAttested(e.target.checked)}
+            />
+            <span>
+              I own or have the rights to everything in this video, including the music. No
+              copyrighted music.
+            </span>
+          </label>
+        </Card>
+      )}
+
+      {useVideo && !useYoutube && (
         <Card>
           <CardTitle>Upload the finished ad video</CardTitle>
           <CardDescription>

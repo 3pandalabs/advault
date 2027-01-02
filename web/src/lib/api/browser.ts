@@ -1,5 +1,6 @@
 "use client";
 
+import type { TargetCountry } from "@/lib/countries";
 import type { AudienceFilters, TargetAddress } from "@/lib/audience";
 import type { BadgeId } from "@/lib/categories/badges";
 import type { ClaimFlag } from "@/lib/categories/claims";
@@ -248,6 +249,8 @@ export type Campaign = {
   sitevaultEditEnc?: string | null;
   offerDetails: string | null;
   targetZipCodes: string[];
+  /** Whole countries instead of codes (content creators); null = codes or an address. */
+  targetCountries?: TargetCountry[] | null;
   radiusMiles: number;
   /** Real estate only: the listing a radius is drawn around (no ZIPs). */
   targetAddress: TargetAddress | null;
@@ -323,7 +326,7 @@ export type Creative = {
   // script and cannot be edited or re-rendered.
   kind: "standard" | "cinematic" | "upload";
   /** engine "reformat" = AdVault made this shape from the owner's other-shape video. */
-  renderInfo?: { engine?: string; from?: string } | null;
+  renderInfo?: { engine?: string; from?: string; title?: string; channelName?: string } | null;
   googleAdResourceName: string | null;
   // AdVault's review of an uploaded video; null for everything AdVault made.
   reviewStatus: VideoReviewStatus | null;
@@ -339,7 +342,8 @@ export type Creative = {
   youtubeVideoId: string | null;
   youtubeUploadStatus: "pending" | "uploading" | "done" | "failed";
   youtubeUploadError: string | null;
-  youtubeChannelSource: "org" | "advertiser" | null;
+  /** "external" = the creator's own video, used by link. */
+  youtubeChannelSource: "org" | "advertiser" | "external" | null;
 };
 
 // Where this advertiser's ads get published. 'org' is the default and needs
@@ -769,6 +773,8 @@ export function createCampaign(input: {
   landingUrl: string | null;
   offerDetails?: string | null;
   targetZipCodes: string[];
+  /** Admins and internal accounts only, and then no codes. */
+  targetCountries?: TargetCountry[] | null;
   radiusMiles: number;
   dailyBudgetCents: number;
   /** 7 or 14 days; null = always on. */
@@ -1159,7 +1165,8 @@ export const generatePaidNewAd = (purchaseId: string) =>
 export function launchCampaign(campaignId: string, adAccountId: string, attestation: Attestation, videoOnWebsite?: boolean, validateOnly?: boolean) {
   return api<{
     campaign: Campaign;
-    zipCodesRequested: number;
+    countriesTargeted?: TargetCountry[];
+  zipCodesRequested: number;
     zipCodesTargeted: number;
     /** Real estate: radius around the listing; null for ZIP campaigns. */
     radiusMilesAroundAddress: number | null;
@@ -1427,6 +1434,13 @@ export async function uploadCreativeVideo(
   });
 }
 
+/** "Use a video already on YouTube": the ad runs that video; nothing is uploaded. */
+export const linkYoutubeVideo = (campaignId: string, url: string, attestation: Attestation) =>
+  api<Creative>(`/campaigns/${campaignId}/creatives/youtube`, {
+    method: "POST",
+    body: JSON.stringify({ url, rightsAttested: true, attestation }),
+  });
+
 // Remove an uploaded video from a campaign that is not live.
 export const removeUploadedCreative = (creativeId: string) =>
   api<void>(`/creatives/${creativeId}`, { method: "DELETE" });
@@ -1450,8 +1464,9 @@ export type VideoReview = {
   rightsAttestedAt: string | null;
   rightsAttestedBy: string | null;
   createdAt: string;
-  /** Ten-minute playback link. */
+  /** Ten-minute playback link; null for a video used by its YouTube link. */
   videoUrl: string | null;
+  youtubeVideoId?: string | null;
 };
 
 export const listVideoReviews = (status: VideoReviewStatus = "pending_review") =>

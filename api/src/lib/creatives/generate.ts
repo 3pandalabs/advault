@@ -186,6 +186,7 @@ export async function generateForCampaign(args: {
         callToAction: answerableCallToAction(campaign.callToAction),
         offerDetails: campaign.offerDetails,
         targetZipCodes: campaign.targetZipCodes,
+        targetCountries: campaign.targetCountries,
         radiusMiles: campaign.radiusMiles,
         aspectRatio,
         assetCount: orderedKeys.length,

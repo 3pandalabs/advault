@@ -10,6 +10,8 @@ import { completePairs } from "@/components/BeforeAfterEditor";
 import { AttestationChecks } from "@/components/AttestationChecks";
 import { WhatsAppPrompt } from "@/components/WhatsAppOptIn";
 import { FORMATS } from "./constants";
+import { TARGET_COUNTRIES } from "@/lib/countries";
+import { FILTER_SECTIONS, filtersForSave, isActive, summarize } from "@/lib/audience";
 import { useWizard } from "./wizard-state";
 
 function ReviewRow({
@@ -40,6 +42,7 @@ function ReviewRow({
 export function StepReview() {
   const {
     attestation,
+    audienceFilters,
     baPairs,
     badgeDraft,
     busy,
@@ -72,8 +75,11 @@ export function StepReview() {
     topupCents,
     useOrderAsLink,
     useVideo,
+    useYoutube,
     videoFile,
+    wholeCountry,
     writingSince,
+    youtubeUrl,
   } = useWizard();
 
   return (
@@ -101,7 +107,9 @@ export function StepReview() {
             </ReviewRow>
           )}
           <ReviewRow label={useVideo ? "Video" : "Photos"} step={2} onEdit={setStep}>
-            {useVideo
+            {useYoutube
+              ? youtubeUrl.trim() || "No video chosen"
+              : useVideo
               ? videoFile
                 ? `${videoFile.name}${secondVideoFile ? " + the other shape" : ""}`
                 : "No video chosen"
@@ -118,8 +126,15 @@ export function StepReview() {
             )}
           </ReviewRow>
           <ReviewRow label="Where" step={3} onEdit={setStep}>
-            {housing ? `${form.radiusMiles} miles around the listing` : `${targetZips.length} ${targetZips[0]?.length === 6 ? "PIN" : "ZIP"} code${targetZips.length === 1 ? "" : "s"}, ${form.radiusMiles} miles`}
+            {wholeCountry ? `All of ${TARGET_COUNTRIES[wholeCountry]}` : housing ? `${form.radiusMiles} miles around the listing` : `${targetZips.length} ${targetZips[0]?.length === 6 ? "PIN" : "ZIP"} code${targetZips.length === 1 ? "" : "s"}, ${form.radiusMiles} miles`}
           </ReviewRow>
+          {filtersForSave(audienceFilters, housing) && (
+            <ReviewRow label="Who sees it" step={3} onEdit={setStep}>
+              {FILTER_SECTIONS.filter((x) => isActive(x.key, audienceFilters))
+                .map((x) => `${x.title}: ${summarize(x.key, audienceFilters)}`)
+                .join(" · ")}
+            </ReviewRow>
+          )}
           <ReviewRow label="Budget" step={3} onEdit={setStep}>
             {isIndia ? `${inr(Number(form.dailyBudget) || 0)} a day` : `$${form.dailyBudget} a day`}
             {!isIndia && <span className="block text-xs text-zinc-500">Monthly ad budget chosen: ${(topupCents / 100).toFixed(0)}</span>}
@@ -136,10 +151,12 @@ export function StepReview() {
       <Card className="mt-4">
         {useVideo ? (
           <>
-            <CardTitle>Upload the finished ad video</CardTitle>
+            <CardTitle>{useYoutube ? "Your video on YouTube" : "Upload the finished ad video"}</CardTitle>
             <CardDescription>
               AdVault makes no videos for this campaign.
-              {isAdmin
+              {useYoutube && isAdmin
+                ? " Your ad runs the video from your own channel."
+                : isAdmin
                 ? " As an admin, your upload is approved straight away and published to YouTube."
                 : " AdVault reviews every uploaded video before it can run, usually within a day; Launch unlocks once it&apos;s approved. Google reviews the ad again after launch."}
             </CardDescription>
@@ -212,10 +229,10 @@ export function StepReview() {
           <Button onClick={onFinish} disabled={busy || !canAdvanceFrom1 || !canAdvanceFrom2 || !canAdvanceFrom3 || !extrasReady || !attestation}>
             {busy
               ? useVideo
-                ? "Creating and uploading…"
+                ? useYoutube ? "Creating…" : "Creating and uploading…"
                 : "Creating…"
               : useVideo
-                ? "Create campaign and upload video"
+                ? useYoutube ? "Create campaign" : "Create campaign and upload video"
                 : freeAd
                   ? "Make my free ad"
                   : newAdPrice && inApp

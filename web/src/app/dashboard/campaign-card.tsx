@@ -6,6 +6,7 @@ import type { Campaign, CampaignStats, CampaignStatus, WhatsAppState } from "@/l
 import { WhatsAppOfferLine } from "@/components/WhatsAppOptIn";
 import { useInAndroidApp } from "@/components/AppPayments";
 import { AUDIENCE_FILTERS_ENABLED } from "@/lib/audience";
+import { areaLabel } from "@/lib/countries";
 import { Badge, Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -217,7 +218,9 @@ export function CampaignCard({
             </Link>
           </CardTitle>
           <CardDescription>
-            {c.targetAddress
+            {c.targetCountries?.length
+              ? areaLabel(c)
+              : c.targetAddress
               ? `${c.radiusMiles} miles around a listing`
               : `${c.targetZipCodes.length} ZIP${c.targetZipCodes.length === 1 ? "" : "s"} within ${c.radiusMiles} miles`}{" "}
             &middot; created {formatDate(c.createdAt)}

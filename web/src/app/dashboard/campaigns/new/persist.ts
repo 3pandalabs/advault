@@ -49,10 +49,11 @@ export function clearDraft(storage: DraftStorage | null, userId: string | null):
 /**
  * Resume rules applied to a loaded draft: a video file cannot survive a
  * refresh, so a draft that chose "my own video" resumes no later than the
- * creative step; the step is always one of 1-4.
+ * creative step (a YouTube link is only text, but its rights tick is asked
+ * again, so it stops there too); the step is always one of 1-4.
  */
 export function resumeStep(draft: { step?: unknown; source?: unknown }): number {
   const n = typeof draft.step === "number" && Number.isInteger(draft.step) ? draft.step : 1;
   const clamped = Math.min(4, Math.max(1, n));
-  return draft.source === "video" ? Math.min(clamped, 2) : clamped;
+  return draft.source === "video" || draft.source === "youtube" ? Math.min(clamped, 2) : clamped;
 }

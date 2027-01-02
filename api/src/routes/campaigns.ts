@@ -1,6 +1,6 @@
 import { DEFAULT_CALL_TO_ACTION } from "../lib/script/cta.js";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAuth } from "../auth/plugin.js";
 import { db } from "../db/index.js";
@@ -22,6 +22,9 @@ import { badgesInputSchema, checkBadges } from "./badges.js";
 import { PLACE_ID_RE } from "../lib/places/index.js";
 import { categoryExtrasSchema, checkCategoryExtras } from "./categoryExtras.js";
 import { checkBeforeAfter } from "./beforeAfter.js";
+import { TARGET_COUNTRY_CODES } from "../lib/audience/countries.js";
+import { creatorAdsAllowed } from "../lib/uploads/review.js";
+import { billingIdentity, customerFlowRole } from "../lib/testMode/index.js";
 import { adScheduleSchema, normalizeAdSchedule } from "../lib/schedule/policy.js";
 import {
   TARGETING_VIOLATION_DETAIL,
@@ -81,6 +84,13 @@ const campaignFields = z.object({
     .refine((codes) => new Set(codes.map((c) => c.length)).size <= 1, {
       message: "mix of US ZIP and Indian PIN codes",
     }),
+  // Whole countries instead of codes, for content creators (0064). Only
+  // accounts creatorAdsAllowed() says yes to; then targetZipCodes is [].
+  targetCountries: z
+    .array(z.enum(TARGET_COUNTRY_CODES))
+    .max(5)
+    .refine((c) => new Set(c).size === c.length, { message: "duplicate value" })
+    .nullish(),
   radiusMiles: z.number().int().min(1).max(50).default(10),
   // Minor units. The real floor is per currency and checked below
   // (budgetBelowMinimum in lib/pricing): $5/day for USD, Google's Demand Gen
@@ -167,7 +177,16 @@ function blockedClaim(category: string, offerDetails: string | null | undefined)
 
 // What the ad at Google was launched with (2026-11-24): never editable here
 // after launch, or the row would say one thing and Google another.
-const LAUNCHED_FIXED = ["businessCategory", "targetZipCodes", "radiusMiles", "targetAddress", "realty"] as const;
+const LAUNCHED_FIXED = ["businessCategory", "targetZipCodes", "targetCountries", "radiusMiles", "targetAddress", "realty"] as const;
+
+const CREATOR_ADS_REFUSAL = {
+  error: "country_targeting_not_available",
+  detail: "Whole-country ads aren't open to every account yet. Use ZIP or PIN codes.",
+};
+
+async function mayUseCreatorAds(req: FastifyRequest): Promise<boolean> {
+  return creatorAdsAllowed(await customerFlowRole(req), (await billingIdentity(req.userId!)).internal);
+}
 
 // Money taken that this campaign still owes something for.
 const PAID_STATUSES = ["paid", "producing", "delivered"];
@@ -205,6 +224,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     const targeting = checkTargeting({
       businessCategory: body.businessCategory,
       targetZipCodes: body.targetZipCodes,
+      targetCountries: body.targetCountries,
       targetAddress: body.targetAddress,
       audienceFilters: body.audienceFilters,
     });
@@ -212,6 +232,9 @@ export async function campaignRoutes(app: FastifyInstance) {
       return reply
         .code(400)
         .send({ error: targeting.error, detail: TARGETING_VIOLATION_DETAIL[targeting.error] });
+    }
+    if (body.targetCountries?.length && !(await mayUseCreatorAds(req))) {
+      return reply.code(403).send(CREATOR_ADS_REFUSAL);
     }
     const claim = blockedClaim(body.businessCategory, body.offerDetails);
     if (claim) return reply.code(400).send(claim);
@@ -260,6 +283,7 @@ export async function campaignRoutes(app: FastifyInstance) {
         // An owner-chosen schedule is theirs; otherwise AdVault spreads the budget (lib/schedule/spread.ts).
         scheduleMode: body.adSchedule ? "custom" : "spread",
         targetAddress: body.targetAddress ?? null,
+        targetCountries: body.targetCountries?.length ? body.targetCountries : null,
         audienceFilters: targeting.audienceFilters,
         realty: body.realty ?? null,
         userId: req.userId!,
@@ -358,7 +382,7 @@ export async function campaignRoutes(app: FastifyInstance) {
         const housing = isHousingCategory(body.businessCategory);
         if (housing !== isHousingCategory(campaign.businessCategory)) {
           body = housing
-            ? { ...body, targetZipCodes: [], targetAddress: body.targetAddress ?? null, audienceFilters: null, realty: body.realty ?? null }
+            ? { ...body, targetZipCodes: [], targetCountries: null, targetAddress: body.targetAddress ?? null, audienceFilters: null, realty: body.realty ?? null }
             : { ...body, targetZipCodes: body.targetZipCodes ?? [], targetAddress: null, audienceFilters: null, realty: null };
         }
       }
@@ -400,9 +424,15 @@ export async function campaignRoutes(app: FastifyInstance) {
       if (below && (body.dailyBudgetCents !== undefined || body.currencyCode !== undefined)) {
         return reply.code(400).send(below);
       }
+      if (body.targetCountries !== undefined) {
+        if (body.targetCountries?.length && !(await mayUseCreatorAds(req))) return reply.code(403).send(CREATOR_ADS_REFUSAL);
+        // "No countries" is stored as NULL, like every other campaign.
+        if (!body.targetCountries?.length) body = { ...body, targetCountries: null };
+      }
       const targeting = checkTargeting({
         businessCategory: body.businessCategory ?? campaign.businessCategory,
         targetZipCodes: body.targetZipCodes ?? campaign.targetZipCodes,
+        targetCountries: body.targetCountries !== undefined ? body.targetCountries : campaign.targetCountries,
         targetAddress: body.targetAddress !== undefined ? body.targetAddress : campaign.targetAddress,
         audienceFilters:
           body.audienceFilters !== undefined ? body.audienceFilters : campaign.audienceFilters,

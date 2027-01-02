@@ -101,9 +101,16 @@ export function canAdvanceFromBusiness(i: {
   );
 }
 
+/** A link to one YouTube video or Short. Mirrors api/src/lib/youtube/existing.ts, which decides. */
+export function isYoutubeLink(text: string): boolean {
+  const t = text.trim();
+  return /^(https?:\/\/)?((www\.|m\.)?youtube\.com\/(watch\?(.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])/i.test(t);
+}
+
 /** Step 2 (Photos or video, and the optional extras). */
 export function canAdvanceFromCreative(i: {
   useVideo: boolean;
+  /** A file was chosen, or a YouTube link typed. */
   hasVideoFile: boolean;
   rightsAttested: boolean;
   selectedPhotoCount: number;
@@ -130,6 +137,8 @@ export function isBeforeAfterReady(i: {
 /** Step 3 (Where and budget). */
 export function canAdvanceFromReach(i: {
   housing: boolean;
+  /** A whole country was chosen, so no codes are needed. */
+  wholeCountry?: boolean;
   zipCodes: string[];
   invalidZips: string[];
   mixedCountries: boolean;
@@ -138,10 +147,10 @@ export function canAdvanceFromReach(i: {
   targetZipsError: string | null;
 }): boolean {
   return (
-    (i.housing || (i.zipCodes.length > 0 && i.invalidZips.length === 0 && !i.mixedCountries)) &&
+    (i.housing || i.wholeCountry || (i.zipCodes.length > 0 && i.invalidZips.length === 0 && !i.mixedCountries)) &&
     i.budgetCents !== null &&
     !i.budgetOutOfRange &&
-    !i.targetZipsError
+    (i.wholeCountry || !i.targetZipsError)
   );
 }
 

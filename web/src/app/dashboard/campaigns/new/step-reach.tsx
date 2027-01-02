@@ -8,6 +8,7 @@ import { TopUpPicker } from "@/components/TopUpPicker";
 import { MetaPlatformPicker } from "@/components/MetaPlatformPicker";
 import { AudienceFiltersEditor, HOUSING_NOTICE } from "@/components/AudienceFiltersEditor";
 import { AUDIENCE_FILTERS_ENABLED } from "@/lib/audience";
+import { COUNTRY_CODES, TARGET_COUNTRIES, type TargetCountry } from "@/lib/countries";
 import { useWizard } from "./wizard-state";
 import { track } from "@/lib/track";
 
@@ -17,6 +18,8 @@ export function StepReach() {
     audienceFilters,
     budgetOutOfRange,
     canAdvanceFrom3,
+    canOwnVideo,
+    country,
     form,
     housing,
     invalidZips,
@@ -24,6 +27,7 @@ export function StepReach() {
     mixedCountries,
     platform,
     setAudienceFilters,
+    setCountry,
     setField,
     setPlatform,
     setStep,
@@ -32,6 +36,7 @@ export function StepReach() {
     targetZipsError,
     topupCents,
     voiceLanguage,
+    wholeCountry,
     zipCodes,
   } = useWizard();
 
@@ -41,12 +46,37 @@ export function StepReach() {
         <Card>
           <CardTitle>Where should this run, and for how much?</CardTitle>
           <CardDescription>
-            Only people in these areas will see the ad, so none of your budget reaches anyone
-            who cannot become a customer.
+            {wholeCountry
+              ? "Anyone in this country can see the ad. Best for a YouTube channel or an app, not a local shop."
+              : "Only people in these areas will see the ad, so none of your budget reaches anyone who cannot become a customer."}
           </CardDescription>
 
           <div className="mt-5 space-y-4">
-            {!housing && (
+            {canOwnVideo && !housing && (
+              <div>
+                <Label htmlFor="country">Area</Label>
+                <select
+                  id="country"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value as TargetCountry | "")}
+                  className="mt-1.5 h-10 w-full rounded-lg border border-white/15 bg-white/5 px-3 text-sm text-zinc-100"
+                >
+                  <option value="" className="bg-zinc-900">Near my business (ZIP or PIN codes)</option>
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={c} value={c} className="bg-zinc-900">
+                      All of {TARGET_COUNTRIES[c]}
+                    </option>
+                  ))}
+                </select>
+                {wholeCountry && platform !== "youtube" && (
+                  <p className="mt-1.5 text-xs text-amber-300">
+                    Whole-country ads run on YouTube only for now. Facebook and Instagram still need ZIP codes.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {!housing && !wholeCountry && (
             <div>
               <Label htmlFor="zipInput">Target ZIP or PIN codes</Label>
               <Textarea
@@ -74,6 +104,7 @@ export function StepReach() {
             </div>
             )}
 
+            {!wholeCountry && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <Label htmlFor="radiusMiles">Radius (miles)</Label>
@@ -92,6 +123,7 @@ export function StepReach() {
                 </FieldHint>
               </div>
             </div>
+            )}
 
             {isIndia ? (
               <div className="space-y-4 rounded-lg border border-sky-400/30 bg-sky-400/10 p-4">
@@ -139,7 +171,8 @@ export function StepReach() {
             </div>
             )}
 
-            {AUDIENCE_FILTERS_ENABLED ? (
+            {/* Parked for shops; our own accounts need age and language. */}
+            {AUDIENCE_FILTERS_ENABLED || canOwnVideo ? (
               <AudienceFiltersEditor
                 value={audienceFilters}
                 onChange={setAudienceFilters}
@@ -153,7 +186,7 @@ export function StepReach() {
               )
             )}
           </div>
-          {targetZipsError && <p className="mt-3 text-sm text-amber-300">{targetZipsError}</p>}
+          {targetZipsError && !wholeCountry && <p className="mt-3 text-sm text-amber-300">{targetZipsError}</p>}
 
           <div className="mt-6 flex justify-between">
             <Button variant="ghost" onClick={() => setStep(2)}>

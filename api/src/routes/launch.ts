@@ -43,6 +43,8 @@ import {
   isHousingCategory,
   targetingViolations,
 } from "../lib/audience/policy.js";
+import { countryGeoTargets } from "../lib/audience/countries.js";
+import { YOUTUBE_ERROR_DETAIL, checkYoutubeVideo } from "../lib/youtube/existing.js";
 import { audienceDimensions, languageConstants } from "../lib/audience/google.js";
 import { adScheduleCriteria } from "../lib/schedule/policy.js";
 import { earlierEndDate, openHouseEndDate, openHouseIsOver } from "../lib/realty/index.js";
@@ -295,6 +297,7 @@ export async function launchRoutes(app: FastifyInstance) {
           id: creatives.id,
           youtubeVideoId: creatives.youtubeVideoId,
           youtubeUploadStatus: creatives.youtubeUploadStatus,
+          youtubeChannelSource: creatives.youtubeChannelSource,
           youtubeUploadError: creatives.youtubeUploadError,
           durationSeconds: creatives.durationSeconds,
           script: creatives.script,
@@ -348,6 +351,16 @@ export async function launchRoutes(app: FastifyInstance) {
             ? `This ad could not be published to YouTube, so Google has nothing to show: ${anyFailed.youtubeUploadError ?? "unknown error"}`
             : "This ad is still being published to YouTube. Launch is available once that finishes — usually a minute or two.",
         });
+      }
+
+      // A creator's own video can be deleted or made private after it was
+      // added. Ask YouTube again before paying to show it. If YouTube can't be
+      // reached, carry on: Google checks the video itself.
+      for (const c of uploaded.filter((u) => u.youtubeChannelSource === "external")) {
+        const seen = await checkYoutubeVideo(c.youtubeVideoId!);
+        if (!seen.ok && seen.error === "youtube_video_unavailable") {
+          return reply.code(409).send({ error: seen.error, detail: YOUTUBE_ERROR_DETAIL[seen.error] });
+        }
       }
 
       // -------------------------------------------------------------------
@@ -438,6 +451,8 @@ export async function launchRoutes(app: FastifyInstance) {
         // address, which Google geocodes (lib/googleAds/demandGen.ts).
         const geoTargetConstants = housing
           ? []
+          : campaign.targetCountries?.length
+          ? countryGeoTargets(campaign.targetCountries)
           : await resolveZipCriteria({
               ...ctx,
               zipCodes: campaign.targetZipCodes,
@@ -526,7 +541,8 @@ export async function launchRoutes(app: FastifyInstance) {
           // Reported so the advertiser can see when a typo'd ZIP was dropped
           // rather than silently targeting fewer places than they entered.
           zipCodesRequested: campaign.targetZipCodes.length,
-          zipCodesTargeted: geoTargetConstants.length,
+          zipCodesTargeted: campaign.targetCountries?.length ? 0 : geoTargetConstants.length,
+          countriesTargeted: campaign.targetCountries ?? [],
           // Real estate: the radius that replaced ZIPs, so the UI can say what
           // was targeted instead of "0 of 0 ZIP codes".
           radiusMilesAroundAddress: plan.proximity ? plan.proximity.radiusMiles : null,

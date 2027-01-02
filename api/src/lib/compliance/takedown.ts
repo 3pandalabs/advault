@@ -103,6 +103,8 @@ export async function takeDownCampaign(args: {
     .where(and(eq(creatives.campaignId, args.campaignId), isNotNull(creatives.youtubeVideoId)));
   const videos: TakedownResult["videos"] = [];
   for (const v of published) {
+    // The creator's own video on their own channel: pausing the ad is all we do.
+    if (v.source === "external") continue;
     const token = await youtubeToken(v.source, before.userId);
     if (!token) {
       videos.push({ videoId: v.videoId!, private: false, reason: "no_channel_token" });

@@ -186,3 +186,28 @@ test("resumeStep: clamped 1-4; own-video drafts resume no later than step 2", ()
   assert.equal(p.resumeStep({ step: 4, source: "video" }), 2);
   assert.equal(p.resumeStep({ step: 1, source: "video" }), 1);
 });
+
+test("isYoutubeLink: one video or Short, nothing else", () => {
+  const id = "vGyGP4iIcho";
+  for (const ok of [
+    `https://youtu.be/${id}`,
+    `https://youtu.be/${id}?si=x`,
+    `https://www.youtube.com/watch?v=${id}&t=3s`,
+    `https://www.youtube.com/watch?app=desktop&v=${id}`,
+    `https://www.youtube.com/shorts/${id}`,
+    `youtube.com/live/${id}`,
+  ]) assert.equal(v.isYoutubeLink(ok), true, ok);
+  for (const bad of ["", id, "https://www.youtube.com/@advaultads", "https://www.youtube.com/playlist?list=PL1", `https://evil.test/youtu.be/${id}`, `https://youtu.be/${id}x`])
+    assert.equal(v.isYoutubeLink(bad), false, bad);
+});
+
+test("canAdvanceFromReach: a whole country needs no codes, but still a valid budget", () => {
+  const reach = { housing: false, zipCodes: [], invalidZips: [], mixedCountries: false, budgetCents: 500, budgetOutOfRange: false, targetZipsError: null };
+  assert.equal(v.canAdvanceFromReach(reach), false);
+  assert.equal(v.canAdvanceFromReach({ ...reach, wholeCountry: true }), true);
+  assert.equal(v.canAdvanceFromReach({ ...reach, wholeCountry: true, budgetCents: null }), false);
+});
+
+test("a YouTube-link draft resumes at the video step, where the rights tick is asked again", () => {
+  assert.equal(p.resumeStep({ step: 4, source: "youtube" }), 2);
+});
